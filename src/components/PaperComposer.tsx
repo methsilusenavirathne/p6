@@ -15,6 +15,7 @@ import {
   ArrowUp,
   Check,
   Columns,
+  Download,
   GripVertical,
   KeyRound,
   Printer,
@@ -24,6 +25,7 @@ import {
   Shuffle,
   Trash2,
 } from "lucide-react";
+import { exportPagesToPdf } from "@/lib/pdfExport";
 import {
   DEFAULT_HEADER_CONFIG,
   DEFAULT_LAYOUT_CONFIG,
@@ -97,6 +99,29 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pageCount, setPageCount] = useState(1);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [pdfProgress, setPdfProgress] = useState<string | null>(null);
+  const previewContainerRef = useRef<HTMLDivElement>(null);
+
+  const handleDownloadPdf = async () => {
+    setError(null);
+    setExportingPdf(true);
+    setPdfProgress("Preparing…");
+    try {
+      await exportPagesToPdf({
+        filename: `${title.trim() || "exam-paper"}.pdf`,
+        container: previewContainerRef.current,
+        onProgress: (cur, total) => setPdfProgress(`Page ${cur}/${total}…`),
+      });
+    } catch (err) {
+      console.error("PDF export failed:", err);
+      setError(err instanceof Error ? err.message : "Failed to generate PDF.");
+    } finally {
+      setExportingPdf(false);
+      setPdfProgress(null);
+    }
+  };
 
   const loadPool = useCallback(async () => {
     abortRef.current?.abort();
@@ -349,6 +374,16 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
               </span>
             )}
 
+            <button
+              type="button"
+              disabled={exportingPdf || items.length === 0}
+              onClick={handleDownloadPdf}
+              className="btn-secondary"
+            >
+              <Download className="h-4 w-4" />
+              {exportingPdf ? pdfProgress || "Exporting…" : "Download PDF"}
+            </button>
+
             {isEdit && initialPaper && (
               <>
                 <Link
@@ -356,7 +391,7 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
                   className="btn-secondary"
                 >
                   <Printer className="h-4 w-4" />
-                  Print paper
+                  Full preview
                 </Link>
                 <Link
                   href={`/papers/${initialPaper.id}/answers`}
@@ -1014,13 +1049,46 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
                     className="w-full accent-[var(--color-accent)]"
                   />
                 </div>
+
+                <div className="space-y-2 pt-2 border-t border-rule">
+                  <label className="flex items-center gap-2 text-ink cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={layoutConfig.justifyText !== false}
+                      onChange={(e) =>
+                        setLayoutConfig((prev) => ({
+                          ...prev,
+                          justifyText: e.target.checked,
+                        }))
+                      }
+                      className="rounded-sm border-rule-2 accent-[var(--color-accent)]"
+                    />
+                    <span>Justify question text (flush left and right)</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-ink cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={layoutConfig.verticalJustify !== false}
+                      onChange={(e) =>
+                        setLayoutConfig((prev) => ({
+                          ...prev,
+                          verticalJustify: e.target.checked,
+                        }))
+                      }
+                      className="rounded-sm border-rule-2 accent-[var(--color-accent)]"
+                    />
+                    <span>
+                      Distribute questions evenly down each full page
+                    </span>
+                  </label>
+                </div>
               </div>
             </div>
           )}
         </div>
 
         {/* RIGHT PANEL: Live Multi-Page A4 Drafting Mat */}
-        <div className="xl:col-span-7">
+        <div className="xl:col-span-7" ref={previewContainerRef}>
           <ScaledPaperViewport
             widthMm={210}
             defaultFit
@@ -1030,8 +1098,11 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
             headerLeft={
               <div className="font-medium text-ink">
                 Live A4 preview{" "}
-                <span className="ml-1 text-muted tabular-nums">
-                  210 × 297 mm, 12 mm margin
+                <span className="ml-1 text-accent tabular-nums">
+                  {pageCount} {pageCount === 1 ? "page" : "pages"}
+                </span>
+                <span className="ml-2 text-muted tabular-nums">
+                  210 × 297 mm
                 </span>
               </div>
             }
@@ -1043,6 +1114,7 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
               layoutConfig={deferredLayout}
               items={deferredItems}
               isScreenPreview
+              onPageCountChange={setPageCount}
             />
           </ScaledPaperViewport>
         </div>

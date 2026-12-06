@@ -57,6 +57,8 @@ export interface PaperLayoutConfig {
   fontFamily: FontFamilyChoice;
   fontSizePt: number;
   columnCount?: PageColumnCount;
+  justifyText?: boolean;
+  verticalJustify?: boolean;
   shuffleOptions?: boolean;
 }
 
@@ -130,6 +132,8 @@ export const DEFAULT_LAYOUT_CONFIG = (): PaperLayoutConfig => ({
   fontFamily: "abhaya",
   fontSizePt: 10.5,
   columnCount: 1,
+  justifyText: true,
+  verticalJustify: true,
   shuffleOptions: false,
 });
 
@@ -325,6 +329,10 @@ export function normalizeLayoutConfig(raw: unknown): PaperLayoutConfig {
         ? obj.fontSizePt
         : defaults.fontSizePt,
     columnCount: obj.columnCount === 2 ? 2 : 1,
+    justifyText:
+      typeof obj.justifyText === "boolean" ? obj.justifyText : true,
+    verticalJustify:
+      typeof obj.verticalJustify === "boolean" ? obj.verticalJustify : true,
     shuffleOptions:
       typeof obj.shuffleOptions === "boolean" ? obj.shuffleOptions : false,
   };

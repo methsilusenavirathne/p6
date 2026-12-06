@@ -247,7 +247,13 @@ h4 {
   overflow-x: visible;
 }
 
-/* Spacing presets for question items */
+.paper-justify-text .exam-question-body {
+  text-align: justify;
+  text-justify: inter-word;
+  hyphens: auto;
+}
+
+/* Spacing presets for question items (used in Editor 1:1 preview & non-paginated views) */
 .paper-spacing-compact .exam-question-block {
   margin-bottom: 3.2mm;
 }
@@ -256,6 +262,11 @@ h4 {
 }
 .paper-spacing-airy .exam-question-block {
   margin-bottom: 8.5mm;
+}
+
+/* Inside discrete paginated A4 sheets, flex gap controls inter-question spacing */
+.a4-page-items .exam-question-block {
+  margin-bottom: 0;
 }
 
 /* Non-breaking question blocks */
@@ -277,14 +288,36 @@ h4 {
   page-break-before: always;
 }
 
+/* Discrete A4 Portrait Page Sheet (exact 210mm x 297mm) */
+.a4-pages-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8mm;
+}
+
+.a4-page-sheet {
+  width: 210mm;
+  height: 297mm;
+  padding: 10mm;
+  background: var(--color-sheet);
+  box-shadow: var(--shadow-sheet);
+  box-sizing: border-box;
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
 /* Framed Sri Lankan A/L Exam Sheet (matches reference A4 single-column paper) */
 .a4-paper-frame {
   border: 0.35mm solid var(--color-sheet-ink);
-  min-height: 273mm;
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
   background: var(--color-sheet);
   box-sizing: border-box;
+  overflow: hidden;
 }
 
 .a4-paper-topbar {
@@ -297,22 +330,48 @@ h4 {
   font-size: 0.88em;
   font-weight: 700;
   line-height: 1.2;
+  flex-shrink: 0;
 }
 
 .a4-paper-body {
-  padding: 3.5mm 4.5mm 5mm;
-  flex: 1 1 auto;
+  padding: 3.5mm 4.5mm 4mm;
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .a4-paper-footer {
   border-top: 0.3mm solid var(--color-sheet-ink);
-  padding: 1.5mm 4.5mm;
+  padding: 1.4mm 4.5mm;
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 0.82em;
   font-weight: 600;
   color: var(--color-sheet-ink);
+  flex-shrink: 0;
+}
+
+.a4-two-col-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 5mm;
+  flex: 1 1 0%;
+  min-height: 0;
+  position: relative;
+}
+
+.a4-two-col-grid::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0.25mm;
+  background: var(--color-sheet-rule);
+  transform: translateX(-50%);
 }
 
 /* 2-Column MCQ Paper Layout (optional when user explicitly enables 2 columns) */
@@ -363,7 +422,7 @@ h4 {
    ================================ */
 @page {
   size: A4 portrait;
-  margin: 12mm;
+  margin: 0;
 }
 
 @media print {
@@ -395,8 +454,26 @@ h4 {
     background-image: none !important;
   }
 
+  .a4-pages-stack {
+    gap: 0 !important;
+  }
+
+  .a4-page-sheet {
+    width: 210mm !important;
+    height: 297mm !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .a4-page-sheet:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
   .a4-paper-frame {
-    min-height: auto !important;
+    height: 100% !important;
     border: 0.35mm solid var(--color-sheet-ink) !important;
   }
 

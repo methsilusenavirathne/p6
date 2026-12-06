@@ -137,8 +137,8 @@ function buildQuestionCreateData(
 
   const optionColumns =
     input.optionColumns === 2 ||
-    input.optionColumns === 3 ||
-    input.optionColumns === 5
+      input.optionColumns === 3 ||
+      input.optionColumns === 5
       ? input.optionColumns
       : 1;
 

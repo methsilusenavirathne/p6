@@ -80,6 +80,7 @@ export default async function PrintAnswersPage({
 
       <div className="py-8 px-4 print:p-0">
         <div
+          data-pdf-page="true"
           className={`exam-paper-surface a4-sheet-screen a4-print-root ${fontClass}`}
           style={{ fontSize: `${paper.layoutConfig.fontSizePt}pt` }}
         >

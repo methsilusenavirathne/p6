@@ -208,7 +208,7 @@ export const QuestionRenderer = memo(function QuestionRenderer({
             };
 
   const bodyBlock = (
-    <div className="min-w-0 flex-1">
+    <div className="exam-question-body min-w-0 flex-1">
       <MathText
         text={question.bodyText}
         renderPlaceholder={inlineMap.size > 0 ? renderPlaceholder : undefined}
