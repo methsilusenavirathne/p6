@@ -73,12 +73,9 @@ function computeJustifiedGapPx(
     return baseGapPx;
   }
   const ideal = remaining / (itemCount - 1);
-  // Cap vertical stretch so a half-empty page before a manual break does not over-stretch
-  const maxGapPx = Math.max(baseGapPx * 3.5, 22 * mmToPx);
-  if (ideal > maxGapPx) {
-    return baseGapPx;
-  }
-  return ideal;
+  // Keep vertical distribution subtle (at most +3.5mm over base gap) so tall questions never leave huge voids
+  const maxStretchPx = baseGapPx + 3.5 * mmToPx;
+  return Math.min(ideal, maxStretchPx);
 }
 
 export const PaperDocument = memo(function PaperDocument({
