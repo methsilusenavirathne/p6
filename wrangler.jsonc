@@ -17,17 +17,17 @@
       "service": "p6"
     }
   ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "p6-db",
+      "database_id": "bf6c729b-6363-4431-b584-51c9849926ad"
+    }
+  ],
   "observability": {
     "enabled": true
   }
-  // After creating your Cloudflare D1 database and R2 bucket, uncomment and fill in:
-  // "d1_databases": [
-  //   {
-  //     "binding": "DB",
-  //     "database_name": "p6-db",
-  //     "database_id": "<YOUR_D1_DATABASE_ID>"
-  //   }
-  // ],
+  // Once you create an R2 bucket named "p6-diagrams", uncomment below to enable diagram uploads on Cloudflare:
   // "r2_buckets": [
   //   {
   //     "binding": "DIAGRAMS_BUCKET",
