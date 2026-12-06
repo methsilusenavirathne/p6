@@ -6,6 +6,7 @@ import {
   type OptionColumnLayout,
   type QuestionType,
 } from "./types";
+import { inferOptionColumns } from "./optionLayout";
 
 export interface ParsedQuestionDraft {
   localId: string;
@@ -241,7 +242,7 @@ export function parseTaggedQuestions(rawText: string): ParsedQuestionDraft[] {
       difficulty,
       bodyText,
       options,
-      optionColumns: 1,
+      optionColumns: type === "MCQ" ? inferOptionColumns(options) : 1,
       answerKey,
       explanation,
       diagrams: [],

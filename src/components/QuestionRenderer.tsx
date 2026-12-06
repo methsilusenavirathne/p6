@@ -9,6 +9,7 @@ import {
   type OptionColumnLayout,
   type QuestionType,
 } from "@/lib/types";
+import { resolveEffectiveOptionColumns } from "@/lib/optionLayout";
 
 export interface QuestionRenderData {
   type: QuestionType;
@@ -22,6 +23,8 @@ interface QuestionRendererProps {
   question: QuestionRenderData;
   questionNumber?: number | string;
   optionOrder?: number[] | null;
+  autoOptionColumns?: boolean;
+  isNarrowColumn?: boolean;
   showEditorGuides?: boolean;
   className?: string;
 }
@@ -137,6 +140,8 @@ export const QuestionRenderer = memo(function QuestionRenderer({
   question,
   questionNumber,
   optionOrder,
+  autoOptionColumns = false,
+  isNarrowColumn = false,
   showEditorGuides = false,
   className = "",
 }: QuestionRendererProps) {
@@ -181,7 +186,12 @@ export const QuestionRenderer = memo(function QuestionRenderer({
       ? getOrderedMcqOptions(question.options, optionOrder)
       : [];
 
-  const optionCols = question.optionColumns ?? 1;
+  const optionCols = resolveEffectiveOptionColumns(
+    question.optionColumns,
+    orderedOptions,
+    autoOptionColumns,
+    isNarrowColumn
+  );
   const optionGridStyle: React.CSSProperties =
     optionCols === 5
       ? {

@@ -1081,6 +1081,22 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
                       Distribute questions evenly down each full page
                     </span>
                   </label>
+                  <label className="flex items-center gap-2 text-ink cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={layoutConfig.autoOptionColumns !== false}
+                      onChange={(e) =>
+                        setLayoutConfig((prev) => ({
+                          ...prev,
+                          autoOptionColumns: e.target.checked,
+                        }))
+                      }
+                      className="rounded-sm border-rule-2 accent-[var(--color-accent)]"
+                    />
+                    <span>
+                      Auto-fit MCQ options horizontally (saves space)
+                    </span>
+                  </label>
                 </div>
               </div>
             </div>

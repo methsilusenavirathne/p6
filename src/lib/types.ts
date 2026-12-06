@@ -59,6 +59,7 @@ export interface PaperLayoutConfig {
   columnCount?: PageColumnCount;
   justifyText?: boolean;
   verticalJustify?: boolean;
+  autoOptionColumns?: boolean;
   shuffleOptions?: boolean;
 }
 
@@ -134,6 +135,7 @@ export const DEFAULT_LAYOUT_CONFIG = (): PaperLayoutConfig => ({
   columnCount: 1,
   justifyText: true,
   verticalJustify: true,
+  autoOptionColumns: true,
   shuffleOptions: false,
 });
 
@@ -333,6 +335,10 @@ export function normalizeLayoutConfig(raw: unknown): PaperLayoutConfig {
       typeof obj.justifyText === "boolean" ? obj.justifyText : true,
     verticalJustify:
       typeof obj.verticalJustify === "boolean" ? obj.verticalJustify : true,
+    autoOptionColumns:
+      typeof obj.autoOptionColumns === "boolean"
+        ? obj.autoOptionColumns
+        : true,
     shuffleOptions:
       typeof obj.shuffleOptions === "boolean" ? obj.shuffleOptions : false,
   };

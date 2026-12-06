@@ -14,6 +14,7 @@ import {
   type QuestionType,
 } from "@/lib/types";
 import { PHYSICS_TOPICS } from "@/lib/topics";
+import { inferOptionColumns } from "@/lib/optionLayout";
 import { QuestionRenderer } from "./QuestionRenderer";
 import { DiagramManager, uploadImageFile } from "./DiagramManager";
 import { MathText } from "./MathText";
@@ -374,6 +375,18 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
                 </span>
                 <div className="flex items-center gap-1 text-xs">
                   <span className="text-muted mr-1">Columns</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOptionColumns(
+                        inferOptionColumns(options, previewWidthMm === 90)
+                      )
+                    }
+                    title="Auto-select the most compact horizontal columns for these options"
+                    className="rounded border border-rule-2 bg-paper px-2 py-1 text-xs font-medium text-ink-2 hover:border-ink hover:text-ink transition-colors duration-150"
+                  >
+                    Auto
+                  </button>
                   {([1, 2, 3, 5] as OptionColumnLayout[]).map((col) => (
                     <button
                       key={col}

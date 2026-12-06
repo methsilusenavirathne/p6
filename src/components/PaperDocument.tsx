@@ -96,6 +96,7 @@ export const PaperDocument = memo(function PaperDocument({
 
   const useTwoColumns = layoutConfig.columnCount === 2;
   const enableVerticalJustify = layoutConfig.verticalJustify !== false;
+  const autoOptionColumns = layoutConfig.autoOptionColumns !== false;
   const baseGapMm = getBaseGapMm(layoutConfig.spacing);
 
   const rulerRef = useRef<HTMLDivElement>(null);
@@ -153,6 +154,7 @@ export const PaperDocument = memo(function PaperDocument({
     layoutConfig.spacing,
     layoutConfig.columnCount,
     layoutConfig.justifyText,
+    layoutConfig.autoOptionColumns,
     paperType,
     title,
   ]);
@@ -394,6 +396,8 @@ export const PaperDocument = memo(function PaperDocument({
                 }}
                 questionNumber={idx + 1}
                 optionOrder={item.optionOrder}
+                autoOptionColumns={autoOptionColumns}
+                isNarrowColumn={useTwoColumns}
               />
             </div>
           ))}
@@ -470,6 +474,8 @@ export const PaperDocument = memo(function PaperDocument({
                               }}
                               questionNumber={itemIdx + 1}
                               optionOrder={item.optionOrder}
+                              autoOptionColumns={autoOptionColumns}
+                              isNarrowColumn={false}
                             />
                           </div>
                         );
@@ -506,6 +512,8 @@ export const PaperDocument = memo(function PaperDocument({
                                 }}
                                 questionNumber={itemIdx + 1}
                                 optionOrder={item.optionOrder}
+                                autoOptionColumns={autoOptionColumns}
+                                isNarrowColumn={true}
                               />
                             </div>
                           );
@@ -541,6 +549,8 @@ export const PaperDocument = memo(function PaperDocument({
                                 }}
                                 questionNumber={itemIdx + 1}
                                 optionOrder={item.optionOrder}
+                                autoOptionColumns={autoOptionColumns}
+                                isNarrowColumn={true}
                               />
                             </div>
                           );
