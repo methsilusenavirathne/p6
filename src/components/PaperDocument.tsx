@@ -28,9 +28,9 @@ export const PaperDocument = memo(function PaperDocument({
   isScreenPreview = false,
 }: PaperDocumentProps) {
   const fontClass =
-    layoutConfig.fontFamily === "abhaya"
-      ? "paper-font-abhaya"
-      : "paper-font-noto";
+    layoutConfig.fontFamily === "noto"
+      ? "paper-font-noto"
+      : "paper-font-abhaya";
 
   const spacingClass =
     layoutConfig.spacing === "compact"
@@ -39,7 +39,7 @@ export const PaperDocument = memo(function PaperDocument({
         ? "paper-spacing-airy"
         : "paper-spacing-normal";
 
-  const useTwoColumns = paperType === "MCQ" || paperType === "MIXED";
+  const useTwoColumns = layoutConfig.columnCount === 2;
 
   return (
     <div
@@ -50,48 +50,73 @@ export const PaperDocument = memo(function PaperDocument({
         fontSize: `${layoutConfig.fontSizePt}pt`,
       }}
     >
-      <PaperHeaderBlock header={headerConfig} title={title} />
-
-      {items.length === 0 ? (
-        <div className="py-16 text-center text-sm text-slate-400">
-          Add questions from the Question Pool to preview your A4 paper here.
+      <div className="a4-paper-frame">
+        {/* Top dark running bar (matching Sri Lankan A/L reference paper) */}
+        <div className="a4-paper-topbar">
+          <span>{headerConfig.paperNumber || title || "Paper"}</span>
+          <span>
+            {headerConfig.batch ? `${headerConfig.batch} A/L` : "Paper Class"}
+          </span>
         </div>
-      ) : (
-        <div className={useTwoColumns ? "a4-mcq-columns" : ""}>
-          {items.map((item, idx) => {
-            const breakClass =
-              item.manualBreakBefore === "PAGE_BREAK"
-                ? "manual-break-page"
-                : item.manualBreakBefore === "COLUMN_BREAK"
-                  ? "manual-break-column"
-                  : "";
 
-            // In MIXED papers, Structured/Essay questions automatically span both columns (186mm)
-            const spanFull =
-              paperType === "MIXED" && item.question.type !== "MCQ";
+        <div className="a4-paper-body">
+          <PaperHeaderBlock header={headerConfig} title={title} />
 
-            return (
-              <div
-                key={`${item.questionId}-${idx}`}
-                className={breakClass}
-                style={spanFull ? { columnSpan: "all" } : undefined}
-              >
-                <QuestionRenderer
-                  question={{
-                    type: item.question.type,
-                    bodyText: item.question.bodyText,
-                    options: item.question.options,
-                    optionColumns: item.question.optionColumns,
-                    diagrams: item.question.diagrams,
-                  }}
-                  questionNumber={idx + 1}
-                  optionOrder={item.optionOrder}
-                />
-              </div>
-            );
-          })}
+          {items.length === 0 ? (
+            <div className="py-16 text-center text-sm text-slate-400">
+              Add questions from the Question Pool to preview your A4 paper
+              here.
+            </div>
+          ) : (
+            <div className={useTwoColumns ? "a4-mcq-columns" : ""}>
+              {items.map((item, idx) => {
+                const breakClass =
+                  item.manualBreakBefore === "PAGE_BREAK"
+                    ? "manual-break-page"
+                    : item.manualBreakBefore === "COLUMN_BREAK"
+                      ? "manual-break-column"
+                      : "";
+
+                // In 2-column MIXED papers, Structured/Essay questions span both columns
+                const spanFull =
+                  useTwoColumns &&
+                  paperType === "MIXED" &&
+                  item.question.type !== "MCQ";
+
+                return (
+                  <div
+                    key={`${item.questionId}-${idx}`}
+                    className={breakClass}
+                    style={spanFull ? { columnSpan: "all" } : undefined}
+                  >
+                    <QuestionRenderer
+                      question={{
+                        type: item.question.type,
+                        bodyText: item.question.bodyText,
+                        options: item.question.options,
+                        optionColumns: item.question.optionColumns,
+                        diagrams: item.question.diagrams,
+                      }}
+                      questionNumber={idx + 1}
+                      optionOrder={item.optionOrder}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
-      )}
+
+        <div className="a4-paper-footer">
+          <span>{headerConfig.paperNumber || title}</span>
+          <span>
+            {[headerConfig.teacherName, headerConfig.instituteName]
+              .filter(Boolean)
+              .join(" | ")}
+          </span>
+          <span>{headerConfig.date || headerConfig.batch}</span>
+        </div>
+      </div>
     </div>
   );
 });

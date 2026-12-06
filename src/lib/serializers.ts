@@ -40,7 +40,9 @@ export function serializeQuestion(q: QuestionWithUsages): QuestionDTO {
   }));
 
   const cols =
-    q.optionColumns === 2 || q.optionColumns === 5 ? q.optionColumns : 1;
+    q.optionColumns === 2 || q.optionColumns === 3 || q.optionColumns === 5
+      ? q.optionColumns
+      : 1;
 
   return {
     id: q.id,

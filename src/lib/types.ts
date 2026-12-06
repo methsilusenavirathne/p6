@@ -9,8 +9,9 @@ export type DiagramPlacement =
   | "FREE_BOX";
 export type DiagramAlignment = "left" | "center" | "right";
 export type SpacingPreset = "compact" | "normal" | "airy";
-export type FontFamilyChoice = "noto" | "abhaya";
-export type OptionColumnLayout = 1 | 2 | 5;
+export type FontFamilyChoice = "abhaya" | "noto";
+export type OptionColumnLayout = 1 | 2 | 3 | 5;
+export type PageColumnCount = 1 | 2;
 
 export interface McqOption {
   index: number; // 1..5
@@ -55,6 +56,7 @@ export interface PaperLayoutConfig {
   spacing: SpacingPreset;
   fontFamily: FontFamilyChoice;
   fontSizePt: number;
+  columnCount?: PageColumnCount;
   shuffleOptions?: boolean;
 }
 
@@ -125,8 +127,9 @@ export const DEFAULT_HEADER_CONFIG = (batch = "2027"): PaperHeaderConfig => ({
 
 export const DEFAULT_LAYOUT_CONFIG = (): PaperLayoutConfig => ({
   spacing: "normal",
-  fontFamily: "noto",
-  fontSizePt: 10,
+  fontFamily: "abhaya",
+  fontSizePt: 10.5,
+  columnCount: 1,
   shuffleOptions: false,
 });
 
@@ -141,7 +144,7 @@ export function createDefaultDiagram(
     placement: "BELOW_TEXT",
     placeholderKey: `IMG_${index}`,
     alignment: "center",
-    widthMm: isMcq ? 55 : 80,
+    widthMm: isMcq ? 70 : 85,
     splitRatioPercent: 62,
     marginTopMm: 2,
     marginBottomMm: 2,
@@ -321,6 +324,7 @@ export function normalizeLayoutConfig(raw: unknown): PaperLayoutConfig {
       obj.fontSizePt <= 16
         ? obj.fontSizePt
         : defaults.fontSizePt,
+    columnCount: obj.columnCount === 2 ? 2 : 1,
     shuffleOptions:
       typeof obj.shuffleOptions === "boolean" ? obj.shuffleOptions : false,
   };

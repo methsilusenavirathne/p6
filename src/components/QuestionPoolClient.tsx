@@ -441,9 +441,9 @@ export function QuestionPoolClient({
             <div className="p-5 space-y-5">
               <div className="rounded bg-paper-3 p-5 overflow-x-auto">
                 <div
-                  className="exam-paper-surface paper-font-noto bg-white p-4 text-[10.5pt] mx-auto"
+                  className="exam-paper-surface paper-font-abhaya bg-white p-4 text-[10.5pt] mx-auto"
                   style={{
-                    width: previewQuestion.type === "MCQ" ? "96mm" : "100%",
+                    width: "100%",
                     maxWidth: "186mm",
                     boxShadow: "var(--shadow-sheet)",
                   }}

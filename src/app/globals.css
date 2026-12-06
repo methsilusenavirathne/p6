@@ -226,7 +226,8 @@ h4 {
 }
 
 .paper-font-abhaya {
-  font-family: var(--font-abhaya-libre), "Abhaya Libre", var(--font-noto-sinhala), serif;
+  font-family: var(--font-abhaya-libre), "Abhaya Libre", Georgia,
+    "Times New Roman", var(--font-noto-sinhala), serif;
 }
 
 .exam-paper-surface {
@@ -276,7 +277,45 @@ h4 {
   page-break-before: always;
 }
 
-/* 2-Column MCQ Paper Layout (210mm - 2*12mm = 186mm content; 2*90mm + 6mm gap = 186mm) */
+/* Framed Sri Lankan A/L Exam Sheet (matches reference A4 single-column paper) */
+.a4-paper-frame {
+  border: 0.35mm solid var(--color-sheet-ink);
+  min-height: 273mm;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-sheet);
+  box-sizing: border-box;
+}
+
+.a4-paper-topbar {
+  background-color: var(--color-sheet-ink);
+  color: var(--color-sheet);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.4mm 3.5mm;
+  font-size: 0.88em;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.a4-paper-body {
+  padding: 3.5mm 4.5mm 5mm;
+  flex: 1 1 auto;
+}
+
+.a4-paper-footer {
+  border-top: 0.3mm solid var(--color-sheet-ink);
+  padding: 1.5mm 4.5mm;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82em;
+  font-weight: 600;
+  color: var(--color-sheet-ink);
+}
+
+/* 2-Column MCQ Paper Layout (optional when user explicitly enables 2 columns) */
 .a4-mcq-columns {
   column-count: 2;
   column-gap: 6mm;
@@ -354,6 +393,11 @@ h4 {
     border: none !important;
     background: var(--color-sheet) !important;
     background-image: none !important;
+  }
+
+  .a4-paper-frame {
+    min-height: auto !important;
+    border: 0.35mm solid var(--color-sheet-ink) !important;
   }
 
   .a4-mcq-columns {

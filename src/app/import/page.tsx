@@ -505,7 +505,7 @@ export default function QuickImportPage() {
                         </div>
                       </div>
                     ) : (
-                      <div className="exam-paper-surface paper-font-noto text-[10.5pt] leading-relaxed">
+                      <div className="exam-paper-surface paper-font-abhaya text-[10.5pt] leading-relaxed">
                         <QuestionRenderer
                           question={{
                             type: card.type,

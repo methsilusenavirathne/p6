@@ -63,8 +63,9 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
   );
 
   // Preview controls
-  const [previewFont, setPreviewFont] = useState<FontFamilyChoice>("noto");
-  const [previewFontSize, setPreviewFontSize] = useState(10);
+  const [previewFont, setPreviewFont] = useState<FontFamilyChoice>("abhaya");
+  const [previewFontSize, setPreviewFontSize] = useState(10.5);
+  const [previewWidthMm, setPreviewWidthMm] = useState<186 | 90>(186);
   const [showGuides, setShowGuides] = useState(true);
 
   const [saving, setSaving] = useState(false);
@@ -373,7 +374,7 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
                 </span>
                 <div className="flex items-center gap-1 text-xs">
                   <span className="text-muted mr-1">Columns</span>
-                  {([1, 2, 5] as OptionColumnLayout[]).map((col) => (
+                  {([1, 2, 3, 5] as OptionColumnLayout[]).map((col) => (
                     <button
                       key={col}
                       type="button"
@@ -556,7 +557,7 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
         {/* RIGHT PANEL: 1:1 Locked A4 Print Preview */}
         <div className="lg:col-span-6 lg:sticky lg:top-[72px] space-y-4">
           <ScaledPaperViewport
-            widthMm={isMcq ? 90 : 186}
+            widthMm={isMcq ? previewWidthMm : 186}
             defaultFit
             minZoom={50}
             maxZoom={150}
@@ -565,12 +566,28 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
               <div className="font-medium text-ink">
                 1:1 A4 preview{" "}
                 <span className="ml-1 text-accent tabular-nums">
-                  {isMcq ? "90 mm column" : "186 mm full width"}
+                  {isMcq && previewWidthMm === 90
+                    ? "90 mm column"
+                    : "186 mm full width"}
                 </span>
               </div>
             }
             toolbarControls={
               <>
+                {isMcq && (
+                  <select
+                    aria-label="Preview column width"
+                    value={previewWidthMm}
+                    onChange={(e) =>
+                      setPreviewWidthMm(Number(e.target.value) as 186 | 90)
+                    }
+                    className="field-input w-auto min-h-7 py-0.5 text-xs tabular-nums"
+                  >
+                    <option value={186}>186 mm (1 col)</option>
+                    <option value={90}>90 mm (2 col)</option>
+                  </select>
+                )}
+
                 <select
                   aria-label="Preview font family"
                   value={previewFont}
@@ -579,8 +596,8 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
                   }
                   className="field-input w-auto min-h-7 py-0.5 text-xs"
                 >
-                  <option value="noto">Noto Sans Sinhala</option>
                   <option value="abhaya">Abhaya Libre</option>
+                  <option value="noto">Noto Sans Sinhala</option>
                 </select>
 
                 <select
@@ -610,27 +627,33 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
             sheetHeader={
               <div
                 className="mb-1.5 flex items-center justify-between px-0.5 text-xs text-muted tabular-nums border-b border-rule-2 pb-1"
-                style={{ width: isMcq ? "90mm" : "186mm" }}
+                style={{ width: isMcq ? `${previewWidthMm}mm` : "186mm" }}
               >
                 <span className="inline-flex items-center gap-1">
                   <Ruler className="h-3 w-3" /> 0 mm
                 </span>
-                <span>{isMcq ? "A4 MCQ column" : "A4 full column"}</span>
-                <span>{isMcq ? "90 mm" : "186 mm"}</span>
+                <span>
+                  {isMcq && previewWidthMm === 90
+                    ? "A4 2-column width"
+                    : "A4 full width"}
+                </span>
+                <span>{isMcq ? `${previewWidthMm} mm` : "186 mm"}</span>
               </div>
             }
           >
             <div
               className={`exam-paper-surface bg-white p-[3mm] ${
-                isMcq ? "a4-preview-mcq-col" : "a4-preview-full-col"
+                isMcq && previewWidthMm === 90
+                  ? "a4-preview-mcq-col"
+                  : "a4-preview-full-col"
               } ${
-                previewFont === "abhaya"
-                  ? "paper-font-abhaya"
-                  : "paper-font-noto"
+                previewFont === "noto"
+                  ? "paper-font-noto"
+                  : "paper-font-abhaya"
               }`}
               style={{
                 fontSize: `${previewFontSize}pt`,
-                width: isMcq ? "90mm" : "186mm",
+                width: isMcq ? `${previewWidthMm}mm` : "186mm",
                 boxShadow: "var(--shadow-sheet)",
               }}
             >

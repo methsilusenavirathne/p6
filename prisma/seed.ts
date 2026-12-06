@@ -219,8 +219,9 @@ async function main() {
       },
       layoutConfigJson: {
         spacing: "normal",
-        fontFamily: "noto",
-        fontSizePt: 10,
+        fontFamily: "abhaya",
+        fontSizePt: 10.5,
+        columnCount: 1,
         shuffleOptions: false,
       },
       questions: {

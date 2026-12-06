@@ -74,7 +74,9 @@ export async function PUT(
     }
 
     const optionColumns =
-      body.optionColumns === 2 || body.optionColumns === 5
+      body.optionColumns === 2 ||
+      body.optionColumns === 3 ||
+      body.optionColumns === 5
         ? body.optionColumns
         : 1;
 

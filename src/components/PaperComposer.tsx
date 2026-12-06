@@ -29,6 +29,7 @@ import {
   DEFAULT_LAYOUT_CONFIG,
   type FontFamilyChoice,
   type ManualBreak,
+  type PageColumnCount,
   type PaperDTO,
   type PaperHeaderConfig,
   type PaperLayoutConfig,
@@ -322,11 +323,9 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
               onChange={(e) => setPaperType(e.target.value as PaperType)}
               className="field-input w-auto"
             >
-              <option value="MCQ">MCQ (2 column A4)</option>
-              <option value="ESSAY_COMBINED">
-                Structured and essay (1 column A4)
-              </option>
-              <option value="MIXED">Mixed paper</option>
+              <option value="MCQ">MCQ paper (A4)</option>
+              <option value="ESSAY_COMBINED">Structured and essay (A4)</option>
+              <option value="MIXED">Mixed paper (A4)</option>
             </select>
           </div>
 
@@ -899,8 +898,38 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
 
               <div className="space-y-3 border-t border-rule pt-4">
                 <h3 className="text-sm font-semibold text-ink">
-                  Paper typography and spacing
+                  Paper typography and layout
                 </h3>
+
+                <div>
+                  <span className="block text-muted mb-1.5">Page columns</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { val: 1, label: "1 column (full width)" },
+                        { val: 2, label: "2 columns" },
+                      ] as Array<{ val: PageColumnCount; label: string }>
+                    ).map((col) => (
+                      <button
+                        key={col.val}
+                        type="button"
+                        onClick={() =>
+                          setLayoutConfig((prev) => ({
+                            ...prev,
+                            columnCount: col.val,
+                          }))
+                        }
+                        className={`rounded border py-2 px-2 font-medium transition-colors duration-150 ${
+                          (layoutConfig.columnCount ?? 1) === col.val
+                            ? "border-ink bg-ink text-surface"
+                            : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                        }`}
+                      >
+                        {col.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
                 <div>
                   <span className="block text-muted mb-1.5">
@@ -938,8 +967,8 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
                   <div className="grid grid-cols-2 gap-1.5">
                     {(
                       [
-                        { val: "noto", label: "Noto Sans Sinhala" },
                         { val: "abhaya", label: "Abhaya Libre" },
+                        { val: "noto", label: "Noto Sans Sinhala" },
                       ] as Array<{ val: FontFamilyChoice; label: string }>
                     ).map((f) => (
                       <button

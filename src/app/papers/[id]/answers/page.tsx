@@ -35,9 +35,9 @@ export default async function PrintAnswersPage({
   const paper = serializePaper(row);
 
   const fontClass =
-    paper.layoutConfig.fontFamily === "abhaya"
-      ? "paper-font-abhaya"
-      : "paper-font-noto";
+    paper.layoutConfig.fontFamily === "noto"
+      ? "paper-font-noto"
+      : "paper-font-abhaya";
 
   const mcqItems = paper.questions
     .map((pq, idx) => ({

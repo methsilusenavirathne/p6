@@ -187,19 +187,25 @@ export const QuestionRenderer = memo(function QuestionRenderer({
       ? {
           display: "grid",
           gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
-          gap: "1.5mm 2mm",
+          gap: "1.5mm 2.5mm",
         }
-      : optionCols === 2
+      : optionCols === 3
         ? {
             display: "grid",
-            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-            gap: "1.2mm 3mm",
+            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+            gap: "1.4mm 3mm",
           }
-        : {
-            display: "flex",
-            flexDirection: "column",
-            gap: "1mm",
-          };
+        : optionCols === 2
+          ? {
+              display: "grid",
+              gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+              gap: "1.2mm 4mm",
+            }
+          : {
+              display: "flex",
+              flexDirection: "column",
+              gap: "1mm",
+            };
 
   const bodyBlock = (
     <div className="min-w-0 flex-1">

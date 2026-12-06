@@ -86,7 +86,7 @@ export function DiagramManager({
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const maxWidthMm = isMcq ? 90 : 186;
+  const maxWidthMm = 186;
 
   const handleFiles = async (files: FileList | File[]) => {
     const fileArr = Array.from(files).filter((f) =>

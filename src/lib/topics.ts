@@ -36,7 +36,7 @@ export const DIFFICULTY_LABELS: Record<string, string> = {
 };
 
 export const PAPER_TYPE_LABELS: Record<string, string> = {
-  MCQ: "MCQ (2 column A4)",
-  ESSAY_COMBINED: "Structured and Essay (1 column A4)",
+  MCQ: "MCQ paper",
+  ESSAY_COMBINED: "Structured and essay",
   MIXED: "Mixed paper",
 };
