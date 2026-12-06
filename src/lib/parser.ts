@@ -95,7 +95,22 @@ function parseDifficulty(raw: string): Difficulty {
 }
 
 export function parseTaggedQuestions(rawText: string): ParsedQuestionDraft[] {
-  const normalized = rawText.replace(/\r\n/g, "\n").trim();
+  const normalized = rawText
+    .replace(/\r\n/g, "\n")
+    // Handle glued TYPE: headers when copying from Gemini UI drops === horizontal rules
+    .replace(
+      /([^\n=])(\s*TYPE\s*:\s*(?:MCQ|STRUCTURED_ESSAY|STRUCTURED|ESSAY)\b)/gi,
+      "$1\n===\n$2"
+    )
+    // Also split when a new TYPE: line appears without a preceding === separator
+    .replace(
+      /\n(\s*TYPE\s*:\s*(?:MCQ|STRUCTURED_ESSAY|STRUCTURED|ESSAY)\b)/gi,
+      "\n===\n$1"
+    )
+    // Support --- horizontal rules as block separators too
+    .replace(/^\s*-{3,}\s*$/gm, "===")
+    .trim();
+
   if (!normalized) return [];
 
   // Split by lines containing only === (3 or more equals signs)
