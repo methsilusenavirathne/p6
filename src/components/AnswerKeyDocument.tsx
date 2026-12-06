@@ -15,6 +15,7 @@ import {
   type PaperQuestionDTO,
 } from "@/lib/types";
 import { MathText } from "./MathText";
+import { formatMarkingExplanation } from "@/lib/formatMarking";
 
 interface AnswerKeyDocumentProps {
   paper: PaperDTO;
@@ -93,18 +94,28 @@ function MarkingItemBlock({ entry }: { entry: MarkingEntry }) {
   const hasExplanation = Boolean(q.explanation?.trim());
   const isMcq = q.type === "MCQ";
 
+  const formattedExplanation = useMemo(
+    () => (hasExplanation ? formatMarkingExplanation(q.explanation || "") : ""),
+    [hasExplanation, q.explanation]
+  );
+
+  const formattedAnswerKey = useMemo(
+    () => (!isMcq ? formatMarkingExplanation(q.answerKey) : ""),
+    [isMcq, q.answerKey]
+  );
+
   return (
-    <div className="text-black leading-snug">
+    <div className="text-black leading-snug text-left">
       <div className="flex items-start gap-[1.6mm]">
         <span className="shrink-0 font-bold tabular-nums min-w-[5.5mm]">
           {String(questionNumber).padStart(2, "0")}.
         </span>
-        <div className="min-w-0 flex-1 space-y-[1.4mm]">
+        <div className="min-w-0 flex-1 space-y-[1.2mm]">
           {isMcq ? (
             <>
               {hasExplanation && (
-                <div className="exam-question-body">
-                  <MathText text={q.explanation || ""} />
+                <div>
+                  <MathText text={formattedExplanation} />
                 </div>
               )}
 
@@ -129,20 +140,29 @@ function MarkingItemBlock({ entry }: { entry: MarkingEntry }) {
                 </div>
               )}
 
-              <div className="font-bold pt-[0.4mm]">
+              <div className="font-bold pt-[0.8mm]">
                 පිළිතුර - {effectiveAnswer}
               </div>
             </>
           ) : (
             <>
-              <div className="exam-question-body">
-                <MathText text={q.answerKey} />
-              </div>
-
-              {hasExplanation && (
-                <div className="exam-question-body pt-[0.8mm] text-black/90">
-                  <span className="font-bold">විවරණය: </span>
-                  <MathText text={q.explanation || ""} inline />
+              {hasExplanation ? (
+                <>
+                  <div>
+                    <MathText text={formattedExplanation} />
+                  </div>
+                  <div className="pt-[1mm] border-t border-black/20">
+                    <div className="font-bold text-[0.94em] mb-[0.5mm]">
+                      පිළිතුර:
+                    </div>
+                    <div className="font-semibold">
+                      <MathText text={formattedAnswerKey} />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <MathText text={formattedAnswerKey} />
                 </div>
               )}
 
@@ -355,7 +375,7 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
       {/* Hidden offscreen measuring stage */}
       <div
         aria-hidden="true"
-        className={`exam-paper-surface paper-justify-text ${fontClass}`}
+        className={`exam-paper-surface a4-marking-sheet ${fontClass}`}
         style={{
           position: "fixed",
           left: "-12000px",
@@ -363,6 +383,10 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
           visibility: "hidden",
           pointerEvents: "none",
           zIndex: -1,
+          width: "auto",
+          height: "auto",
+          padding: 0,
+          boxShadow: "none",
           fontSize: `${fontSizePt}pt`,
         }}
       >
@@ -384,7 +408,7 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
 
       {/* Discrete A4 Portrait Marking Scheme Pages */}
       <div
-        className={`a4-pages-stack paper-justify-text ${fontClass}`}
+        className={`a4-pages-stack ${fontClass}`}
         style={{ fontSize: `${fontSizePt}pt` }}
       >
         {pages.map((page, pageIdx) => (
@@ -392,7 +416,7 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
             key={`marking-page-${pageIdx}`}
             data-pdf-page="true"
             data-page-number={pageIdx + 1}
-            className={`exam-paper-surface a4-marking-sheet paper-justify-text ${fontClass}`}
+            className={`exam-paper-surface a4-marking-sheet ${fontClass}`}
             style={{ fontSize: `${fontSizePt}pt` }}
           >
             <div className="a4-marking-page-num tabular-nums">

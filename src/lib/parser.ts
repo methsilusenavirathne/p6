@@ -55,7 +55,7 @@ ANS: (a) වස්තුවක උෂ්ණත්වය $1\\text{ K}$ කින�
 EXP: ස්කන්ධය කිලෝග්‍රෑම්වලට පරිවර්තනය කරන්න: $m = 0.5\\text{ kg}$ සහ $\\Delta\\theta = 50\\text{ K}$.
 ===`;
 
-export const GEMINI_PROMPT_TEMPLATE = `Generate Sri Lankan G.C.E. A/L Physics questions in Sinhala medium using LaTeX ($...$ for inline math, $$...$$ for display math). Output ONLY in this exact tagged-text format separated by === lines (no markdown code fences):
+export const GEMINI_PROMPT_TEMPLATE = `Generate Sri Lankan G.C.E. A/L Physics questions in Sinhala medium using LaTeX ($...$ for inline symbols, $$...$$ for equation steps). Output ONLY in this exact tagged-text format separated by === lines (no markdown code fences):
 
 ===
 TYPE: MCQ
@@ -68,13 +68,17 @@ Q: <Question text in Sinhala with $LaTeX$>
 4: <Option 4>
 5: <Option 5>
 ANS: <1-5>
-EXP: <Optional explanation with $LaTeX$>
+EXP: <Short Sinhala explanation line>
+$$<Equation step 1 = result>$$
+<Next short step in Sinhala>
+$$<Equation step 2 = final answer>$$
 ===
 
 Rules:
 - TYPE must be MCQ, STRUCTURED_ESSAY, or ESSAY.
 - DIFFICULTY is optional: STANDARD, HARD, or VERY_HARD.
-- For STRUCTURED_ESSAY or ESSAY, omit lines 1: to 5: and write multi-line Q: and ANS:.`;
+- In EXP:, put each step and each $$...$$ calculation equation on its own line (do NOT cram all steps into one paragraph). Use scientific symbols (\\therefore, \\Rightarrow, \\propto, \\frac{a}{b}, \\sqrt{}).
+- For STRUCTURED_ESSAY or ESSAY, omit lines 1: to 5: and put each part (a), (b), (c) on its own line in Q:, ANS:, and EXP:.`;
 
 function parseType(raw: string): QuestionType {
   const norm = raw.trim().toUpperCase().replace(/[\s-]+/g, "_");

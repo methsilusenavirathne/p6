@@ -92,6 +92,7 @@ h4 {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   *,
   *::before,
   *::after {
@@ -123,12 +124,15 @@ h4 {
     transition: background-color var(--dur-short) var(--ease-out),
       transform var(--dur-micro) var(--ease-out);
   }
+
   .btn-primary:hover:not(:disabled) {
     background-color: var(--color-ink-2);
   }
+
   .btn-primary:active:not(:disabled) {
     transform: translateY(1px);
   }
+
   .btn-primary:disabled {
     opacity: 0.55;
     cursor: not-allowed;
@@ -152,13 +156,16 @@ h4 {
       border-color var(--dur-short) var(--ease-out),
       transform var(--dur-micro) var(--ease-out);
   }
+
   .btn-secondary:hover:not(:disabled) {
     background-color: var(--color-paper-2);
     border-color: var(--color-ink-2);
   }
+
   .btn-secondary:active:not(:disabled) {
     transform: translateY(1px);
   }
+
   .btn-secondary:disabled {
     opacity: 0.55;
     cursor: not-allowed;
@@ -181,10 +188,12 @@ h4 {
     transition: background-color var(--dur-short) var(--ease-out),
       color var(--dur-short) var(--ease-out);
   }
+
   .btn-ghost:hover:not(:disabled) {
     background-color: var(--color-paper-2);
     color: var(--color-ink);
   }
+
   .btn-ghost:disabled {
     opacity: 0.45;
     cursor: not-allowed;
@@ -202,6 +211,7 @@ h4 {
     line-height: 1.25rem;
     transition: border-color var(--dur-short) var(--ease-out);
   }
+
   .field-input:hover {
     border-color: var(--color-ink-2);
   }
@@ -257,9 +267,11 @@ h4 {
 .paper-spacing-compact .exam-question-block {
   margin-bottom: 3.2mm;
 }
+
 .paper-spacing-normal .exam-question-block {
   margin-bottom: 5.5mm;
 }
+
 .paper-spacing-airy .exam-question-block {
   margin-bottom: 8.5mm;
 }
@@ -454,6 +466,27 @@ h4 {
   flex-shrink: 0;
 }
 
+/* Crisp left-aligned scientific equations inside the 2-column Marking Scheme */
+.a4-marking-sheet {
+  text-align: left;
+  line-height: 1.48;
+}
+
+.a4-marking-sheet .katex {
+  font-size: 0.96em;
+}
+
+.a4-marking-sheet .katex-display {
+  text-align: left !important;
+  margin: 0.9mm 0 1.3mm 2mm !important;
+  overflow-x: visible;
+}
+
+.a4-marking-sheet .katex-display > .katex {
+  text-align: left !important;
+  white-space: normal;
+}
+
 /* 2-Column MCQ Paper Layout (optional when user explicitly enables 2 columns) */
 .a4-mcq-columns {
   column-count: 2;
@@ -477,12 +510,10 @@ h4 {
 
 /* Page-height guide line every 297mm in screen preview */
 .a4-sheet-guides {
-  background-image: linear-gradient(
-    to bottom,
-    transparent calc(297mm - 1px),
-    var(--color-guide) calc(297mm - 1px),
-    var(--color-guide) 297mm
-  );
+  background-image: linear-gradient(to bottom,
+      transparent calc(297mm - 1px),
+      var(--color-guide) calc(297mm - 1px),
+      var(--color-guide) 297mm);
   background-size: 100% 297mm;
 }
 
@@ -506,6 +537,7 @@ h4 {
 }
 
 @media print {
+
   html,
   body {
     width: 210mm;

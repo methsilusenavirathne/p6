@@ -172,8 +172,8 @@ export const PaperDocument = memo(function PaperDocument({
     const ro =
       typeof ResizeObserver !== "undefined"
         ? new ResizeObserver(() => {
-            if (active) measureAll();
-          })
+          if (active) measureAll();
+        })
         : null;
 
     if (ro) {
