@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 import { serializePaper } from "@/lib/serializers";
 import { PaperComposer } from "@/components/PaperComposer";
 
@@ -11,6 +11,7 @@ export default async function EditPaperPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const prisma = await getPrisma();
 
   const row = await prisma.paper.findUnique({
     where: { id },

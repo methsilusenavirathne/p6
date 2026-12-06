@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 import { serializePaper } from "@/lib/serializers";
 import {
   DEFAULT_HEADER_CONFIG,
@@ -12,6 +12,7 @@ const VALID_BREAKS = new Set(["NONE", "COLUMN_BREAK", "PAGE_BREAK"]);
 
 export async function GET(request: NextRequest) {
   try {
+    const prisma = await getPrisma();
     const { searchParams } = new URL(request.url);
     const batch = searchParams.get("batch")?.trim();
 
@@ -56,6 +57,7 @@ interface IncomingPaperItem {
 
 export async function POST(request: NextRequest) {
   try {
+    const prisma = await getPrisma();
     const body = await request.json();
     const title = (body.title || "").trim();
     const batch = (body.batch || "2027").trim();

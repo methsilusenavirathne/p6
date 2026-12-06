@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 import { serializeQuestion } from "@/lib/serializers";
 import type { Difficulty, Prisma, QuestionType } from "@prisma/client";
 
@@ -8,6 +8,7 @@ const VALID_DIFFICULTIES = new Set(["STANDARD", "HARD", "VERY_HARD"]);
 
 export async function GET(request: NextRequest) {
   try {
+    const prisma = await getPrisma();
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type");
     const difficulty = searchParams.get("difficulty");
@@ -159,6 +160,7 @@ function buildQuestionCreateData(
 
 export async function POST(request: NextRequest) {
   try {
+    const prisma = await getPrisma();
     const body = await request.json();
 
     // Bulk import support: { questions: [...] }

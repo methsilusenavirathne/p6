@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { getUploadDir } from "@/lib/uploads";
 
 const UPLOAD_DIR = getUploadDir();
@@ -13,6 +14,14 @@ const MIME_TO_EXT: Record<string, string> = {
   "image/webp": "webp",
   "image/gif": "gif",
   "image/svg+xml": "svg",
+};
+
+const EXT_TO_MIME: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  svg: "image/svg+xml",
 };
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -53,12 +62,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await mkdir(UPLOAD_DIR, { recursive: true });
-
     const filename = `${Date.now()}_${crypto.randomUUID().slice(0, 8)}.${ext}`;
-    const fullPath = path.join(UPLOAD_DIR, filename);
-
     const bytes = await file.arrayBuffer();
+    const contentType = EXT_TO_MIME[ext] || "application/octet-stream";
+
+    // Use Cloudflare R2 bucket when bound on Cloudflare Workers
+    try {
+      const ctx = await getCloudflareContext({ async: true });
+      const env = ctx?.env as CloudflareEnv | undefined;
+      if (env?.DIAGRAMS_BUCKET) {
+        await env.DIAGRAMS_BUCKET.put(filename, bytes, {
+          httpMetadata: {
+            contentType,
+            cacheControl: "public, max-age=31536000, immutable",
+          },
+        });
+        return NextResponse.json({
+          url: `/uploads/diagrams/${filename}`,
+          filename,
+        });
+      }
+    } catch {
+      // Fall through to local filesystem storage
+    }
+
+    await mkdir(UPLOAD_DIR, { recursive: true });
+    const fullPath = path.join(UPLOAD_DIR, filename);
     await writeFile(fullPath, Buffer.from(bytes));
 
     return NextResponse.json({

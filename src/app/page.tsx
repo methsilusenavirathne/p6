@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 import { PAPER_TYPE_LABELS } from "@/lib/topics";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
+  const prisma = await getPrisma();
   const [
     totalQuestions,
     mcqCount,

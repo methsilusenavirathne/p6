@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { getUploadDir } from "@/lib/uploads";
 
 const UPLOAD_DIR = getUploadDir();
@@ -25,15 +26,41 @@ export async function GET(
       return NextResponse.json({ error: "Invalid filename" }, { status: 400 });
     }
 
+    const ext = path.extname(safeName).toLowerCase();
+    const fallbackMime = EXT_TO_MIME[ext] || "application/octet-stream";
+
+    // Serve from Cloudflare R2 when bound on Cloudflare Workers
+    try {
+      const ctx = await getCloudflareContext({ async: true });
+      const env = ctx?.env as CloudflareEnv | undefined;
+      if (env?.DIAGRAMS_BUCKET) {
+        const obj = await env.DIAGRAMS_BUCKET.get(safeName);
+        if (!obj) {
+          return NextResponse.json(
+            { error: "Diagram not found" },
+            { status: 404 }
+          );
+        }
+        const data = await obj.arrayBuffer();
+        return new NextResponse(data, {
+          status: 200,
+          headers: {
+            "Content-Type": obj.httpMetadata?.contentType || fallbackMime,
+            "Cache-Control": "public, max-age=31536000, immutable",
+          },
+        });
+      }
+    } catch {
+      // Fall through to local filesystem
+    }
+
     const fullPath = path.join(UPLOAD_DIR, safeName);
     const data = await readFile(fullPath);
-    const ext = path.extname(safeName).toLowerCase();
-    const contentType = EXT_TO_MIME[ext] || "application/octet-stream";
 
     return new NextResponse(data, {
       status: 200,
       headers: {
-        "Content-Type": contentType,
+        "Content-Type": fallbackMime,
         "Cache-Control": "public, max-age=31536000, immutable",
       },
     });

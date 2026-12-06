@@ -1,10 +1,11 @@
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 import { serializeQuestion } from "@/lib/serializers";
 import { QuestionPoolClient } from "@/components/QuestionPoolClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function QuestionPoolPage() {
+  const prisma = await getPrisma();
   const [rows, topicsRaw, batchesRaw] = await Promise.all([
     prisma.question.findMany({
       include: {

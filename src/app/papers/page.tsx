@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 import type { PaperType } from "@/lib/types";
 import {
   PapersListClient,
@@ -8,6 +8,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function PapersListPage() {
+  const prisma = await getPrisma();
   const rows = await prisma.paper.findMany({
     orderBy: { updatedAt: "desc" },
     select: {

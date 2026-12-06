@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 import { serializePaper } from "@/lib/serializers";
 import type { ManualBreak, PaperType, Prisma } from "@prisma/client";
 
@@ -11,6 +11,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const prisma = await getPrisma();
     const { id } = await context.params;
     const paper = await prisma.paper.findUnique({
       where: { id },
@@ -57,6 +58,7 @@ export async function PUT(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const prisma = await getPrisma();
     const { id } = await context.params;
     const body = await request.json();
 
@@ -136,6 +138,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const prisma = await getPrisma();
     const { id } = await context.params;
     await prisma.paper.delete({ where: { id } });
     return NextResponse.json({ deleted: true });

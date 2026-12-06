@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma, type Difficulty, type QuestionType } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { getPrisma } from "@/lib/prisma";
 import { serializeQuestion } from "@/lib/serializers";
 
 const VALID_TYPES = new Set(["MCQ", "STRUCTURED_ESSAY", "ESSAY"]);
@@ -11,6 +11,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const prisma = await getPrisma();
     const { id } = await context.params;
     const question = await prisma.question.findUnique({
       where: { id },
@@ -45,6 +46,7 @@ export async function PUT(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const prisma = await getPrisma();
     const { id } = await context.params;
     const body = await request.json();
 
@@ -118,6 +120,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const prisma = await getPrisma();
     const { id } = await context.params;
     await prisma.question.delete({ where: { id } });
     return NextResponse.json({ deleted: true });

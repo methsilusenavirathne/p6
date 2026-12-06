@@ -1,0 +1,37 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "p6",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "p6"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+  // After creating your Cloudflare D1 database and R2 bucket, uncomment and fill in:
+  // "d1_databases": [
+  //   {
+  //     "binding": "DB",
+  //     "database_name": "p6-db",
+  //     "database_id": "<YOUR_D1_DATABASE_ID>"
+  //   }
+  // ],
+  // "r2_buckets": [
+  //   {
+  //     "binding": "DIAGRAMS_BUCKET",
+  //     "bucket_name": "p6-diagrams"
+  //   }
+  // ]
+}

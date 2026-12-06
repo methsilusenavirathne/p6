@@ -1,5 +1,8 @@
 node_modules/
 .next/
+.open-next/
+.wrangler/
+.dev.vars
 out/
 prisma/dev.db
 prisma/dev.db-journal
@@ -7,3 +10,4 @@ public/uploads/diagrams/*
 !public/uploads/diagrams/.gitkeep
 .env.local
 *.log
+tsconfig.tsbuildinfo
