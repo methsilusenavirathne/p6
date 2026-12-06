@@ -1,0 +1,82 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum QuestionType {
+  MCQ
+  STRUCTURED_ESSAY
+  ESSAY
+}
+
+enum Difficulty {
+  STANDARD
+  HARD
+  VERY_HARD
+}
+
+enum PaperType {
+  MCQ
+  ESSAY_COMBINED
+  MIXED
+}
+
+enum ManualBreak {
+  NONE
+  COLUMN_BREAK
+  PAGE_BREAK
+}
+
+model Question {
+  id            String          @id @default(cuid())
+  type          QuestionType    @default(MCQ)
+  topic         String          @default("")
+  difficulty    Difficulty      @default(STANDARD)
+  bodyText      String
+  optionsJson   Json?
+  optionColumns Int             @default(1)
+  answerKey     String
+  explanation   String?
+  diagramsJson  Json            @default("[]")
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  paperItems    PaperQuestion[]
+
+  @@index([type])
+  @@index([difficulty])
+  @@index([topic])
+}
+
+model Paper {
+  id               String          @id @default(cuid())
+  title            String
+  batch            String
+  paperType        PaperType       @default(MCQ)
+  headerConfigJson Json
+  layoutConfigJson Json
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  questions        PaperQuestion[]
+
+  @@index([batch])
+}
+
+model PaperQuestion {
+  id                String      @id @default(cuid())
+  paperId           String
+  questionId        String
+  orderIndex        Int
+  manualBreakBefore ManualBreak @default(NONE)
+  optionOrderJson   Json?
+
+  paper    Paper    @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([paperId, orderIndex])
+  @@index([paperId])
+  @@index([questionId])
+}

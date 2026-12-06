@@ -1,0 +1,702 @@
+"use client";
+
+import React, { useDeferredValue, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Check, ImagePlus, Ruler, Save, Trash2 } from "lucide-react";
+import {
+  DEFAULT_MCQ_OPTIONS,
+  type DiagramConfig,
+  type Difficulty,
+  type FontFamilyChoice,
+  type McqOption,
+  type OptionColumnLayout,
+  type QuestionDTO,
+  type QuestionType,
+} from "@/lib/types";
+import { PHYSICS_TOPICS } from "@/lib/topics";
+import { QuestionRenderer } from "./QuestionRenderer";
+import { DiagramManager, uploadImageFile } from "./DiagramManager";
+import { MathText } from "./MathText";
+import { ScaledPaperViewport } from "./ScaledPaperViewport";
+
+interface QuestionEditorProps {
+  initialQuestion?: QuestionDTO;
+}
+
+const LATEX_SNIPPETS = [
+  { label: "$x$", insert: "$ $" },
+  { label: "a/b", insert: "$\\frac{a}{b}$" },
+  { label: "m s⁻²", insert: "$\\text{ m s}^{-2}$" },
+  { label: "×10ⁿ", insert: "$\\times 10^{}$" },
+  { label: "√", insert: "$\\sqrt{}$" },
+  { label: "°", insert: "$^\\circ$" },
+  { label: "θ", insert: "$\\theta$" },
+  { label: "Ω", insert: "$\\Omega$" },
+];
+
+export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
+  const router = useRouter();
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+
+  const [type, setType] = useState<QuestionType>(
+    initialQuestion?.type ?? "MCQ"
+  );
+  const [topic, setTopic] = useState(initialQuestion?.topic ?? "");
+  const [difficulty, setDifficulty] = useState<Difficulty>(
+    initialQuestion?.difficulty ?? "STANDARD"
+  );
+  const [bodyText, setBodyText] = useState(initialQuestion?.bodyText ?? "");
+  const [options, setOptions] = useState<McqOption[]>(
+    initialQuestion?.options && initialQuestion.options.length > 0
+      ? initialQuestion.options
+      : DEFAULT_MCQ_OPTIONS()
+  );
+  const [optionColumns, setOptionColumns] = useState<OptionColumnLayout>(
+    initialQuestion?.optionColumns ?? 1
+  );
+  const [answerKey, setAnswerKey] = useState(initialQuestion?.answerKey ?? "");
+  const [explanation, setExplanation] = useState(
+    initialQuestion?.explanation ?? ""
+  );
+  const [diagrams, setDiagrams] = useState<DiagramConfig[]>(
+    initialQuestion?.diagrams ?? []
+  );
+
+  // Preview controls
+  const [previewFont, setPreviewFont] = useState<FontFamilyChoice>("noto");
+  const [previewFontSize, setPreviewFontSize] = useState(10);
+  const [showGuides, setShowGuides] = useState(true);
+
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [uploadingOptionIdx, setUploadingOptionIdx] = useState<number | null>(
+    null
+  );
+
+  const isEdit = Boolean(initialQuestion?.id);
+  const isMcq = type === "MCQ";
+
+  // Defer live preview rendering so typing in textareas stays instantaneous
+  const deferredBody = useDeferredValue(bodyText);
+  const deferredOptions = useDeferredValue(options);
+  const deferredDiagrams = useDeferredValue(diagrams);
+  const deferredAnswer = useDeferredValue(answerKey);
+  const deferredExplanation = useDeferredValue(explanation);
+
+  const previewQuestion = useMemo(
+    () => ({
+      type,
+      bodyText: deferredBody,
+      options: isMcq ? deferredOptions : null,
+      optionColumns,
+      diagrams: deferredDiagrams,
+    }),
+    [type, deferredBody, isMcq, deferredOptions, optionColumns, deferredDiagrams]
+  );
+
+  const insertIntoBody = (snippet: string) => {
+    const el = bodyRef.current;
+    if (!el) {
+      setBodyText((prev) => prev + snippet);
+      return;
+    }
+    const start = el.selectionStart ?? bodyText.length;
+    const end = el.selectionEnd ?? bodyText.length;
+    const next = bodyText.slice(0, start) + snippet + bodyText.slice(end);
+    setBodyText(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + snippet.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
+
+  const updateOption = (idx: number, patch: Partial<McqOption>) => {
+    setOptions((prev) =>
+      prev.map((opt) => (opt.index === idx ? { ...opt, ...patch } : opt))
+    );
+  };
+
+  const handleOptionImageUpload = async (idx: number, file: File) => {
+    setUploadingOptionIdx(idx);
+    try {
+      const url = await uploadImageFile(file);
+      updateOption(idx, { diagramUrl: url });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to upload option image."
+      );
+    } finally {
+      setUploadingOptionIdx(null);
+    }
+  };
+
+  const handleSave = async (redirectAfter = false) => {
+    setError(null);
+    setSavedNotice(null);
+
+    if (!bodyText.trim()) {
+      setError("Enter the question text before saving.");
+      return;
+    }
+    if (!answerKey.trim()) {
+      setError("Enter an answer key before saving.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload = {
+        type,
+        topic,
+        difficulty,
+        bodyText,
+        options: isMcq ? options : null,
+        optionColumns,
+        answerKey,
+        explanation: explanation.trim() ? explanation : null,
+        diagrams,
+      };
+
+      const url = isEdit
+        ? `/api/questions/${initialQuestion!.id}`
+        : "/api/questions";
+      const method = isEdit ? "PUT" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Could not save question.");
+      }
+
+      if (redirectAfter) {
+        router.push("/questions");
+        router.refresh();
+      } else if (!isEdit && data.question?.id) {
+        router.push(`/questions/${data.question.id}/edit`);
+        router.refresh();
+      } else {
+        setSavedNotice("Question saved.");
+        setTimeout(() => setSavedNotice(null), 3000);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save question.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+      {/* Top Action Bar */}
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-rule">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-ink">
+            {isEdit ? "Edit question" : "New question"}
+          </h1>
+          <p className="text-xs text-muted mt-0.5">
+            Enter Sinhala text and LaTeX on the left. The right panel matches
+            final A4 print dimensions.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {savedNotice && (
+            <span
+              role="status"
+              className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium"
+              style={{
+                backgroundColor: "var(--color-success-bg)",
+                color: "var(--color-success)",
+              }}
+            >
+              <Check className="h-3.5 w-3.5" />
+              {savedNotice}
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => handleSave(false)}
+            className="btn-secondary"
+          >
+            <Save className="h-4 w-4" />
+            {saving ? "Saving…" : "Save"}
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => handleSave(true)}
+            className="btn-primary"
+          >
+            Save and return
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="mb-4 rounded border px-4 py-2.5 text-sm"
+          style={{
+            borderColor: "var(--color-danger-rule)",
+            backgroundColor: "var(--color-danger-bg)",
+            color: "var(--color-danger)",
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {/* 50/50 Split Screen */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT PANEL: Editor */}
+        <div className="lg:col-span-6 panel p-5 space-y-5">
+          {/* Metadata Row */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label
+                htmlFor="q-type"
+                className="block text-xs font-medium text-muted mb-1"
+              >
+                Question type
+              </label>
+              <select
+                id="q-type"
+                value={type}
+                onChange={(e) => setType(e.target.value as QuestionType)}
+                className="field-input"
+              >
+                <option value="MCQ">MCQ</option>
+                <option value="STRUCTURED_ESSAY">Structured essay</option>
+                <option value="ESSAY">Essay</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="q-topic"
+                className="block text-xs font-medium text-muted mb-1"
+              >
+                Topic or unit
+              </label>
+              <input
+                id="q-topic"
+                type="text"
+                list="physics-topics-list"
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+                placeholder="e.g. චලිතය, විද්‍යුත් ක්ෂේත්‍ර"
+                className="field-input font-sinhala"
+              />
+              <datalist id="physics-topics-list">
+                {PHYSICS_TOPICS.map((t) => (
+                  <option key={t} value={t} />
+                ))}
+              </datalist>
+            </div>
+
+            <div>
+              <span className="block text-xs font-medium text-muted mb-1">
+                Difficulty
+              </span>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { val: "STANDARD", label: "Standard" },
+                    { val: "HARD", label: "Hard" },
+                    { val: "VERY_HARD", label: "Very hard" },
+                  ] as Array<{ val: Difficulty; label: string }>
+                ).map((d) => (
+                  <button
+                    key={d.val}
+                    type="button"
+                    onClick={() => setDifficulty(d.val)}
+                    className={`min-h-9 rounded border text-xs font-medium transition-colors duration-150 ${
+                      difficulty === d.val
+                        ? "border-ink bg-ink text-surface"
+                        : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                    }`}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Question Body Text */}
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <label
+                htmlFor="q-body"
+                className="text-xs font-medium text-muted"
+              >
+                Question text (Sinhala Unicode and $inline$ or $$block$$ LaTeX)
+              </label>
+              <div className="flex flex-wrap items-center gap-1">
+                {LATEX_SNIPPETS.map((s) => (
+                  <button
+                    key={s.label}
+                    type="button"
+                    onClick={() => insertIntoBody(s.insert)}
+                    className="rounded border border-rule bg-paper px-1.5 py-0.5 font-mono text-xs text-ink-2 hover:border-ink-2 hover:text-ink transition-colors duration-150"
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <textarea
+              id="q-body"
+              ref={bodyRef}
+              rows={isMcq ? 5 : 8}
+              value={bodyText}
+              onChange={(e) => setBodyText(e.target.value)}
+              placeholder="ස්කන්ධය $2\text{ kg}$ වන වස්තුවක් මත $10\text{ N}$ බලයක් යෙදූ විට එහි ත්වරණය කොපමණද?"
+              className="field-input font-sinhala leading-relaxed py-2"
+            />
+          </div>
+
+          {/* MCQ Options */}
+          {isMcq && (
+            <div className="space-y-2.5 pt-4 border-t border-rule">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-ink">
+                  MCQ choices (click the number to mark the correct answer)
+                </span>
+                <div className="flex items-center gap-1 text-xs">
+                  <span className="text-muted mr-1">Columns</span>
+                  {([1, 2, 5] as OptionColumnLayout[]).map((col) => (
+                    <button
+                      key={col}
+                      type="button"
+                      onClick={() => setOptionColumns(col)}
+                      className={`rounded border px-2 py-1 font-mono text-xs font-medium transition-colors duration-150 ${
+                        optionColumns === col
+                          ? "border-ink bg-ink text-surface"
+                          : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                      }`}
+                    >
+                      {col}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {options.map((opt) => {
+                  const isCorrect = answerKey.trim() === String(opt.index);
+                  return (
+                    <div
+                      key={opt.index}
+                      className="flex items-start gap-2 rounded border border-rule bg-paper p-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setAnswerKey(String(opt.index))}
+                        aria-label={`Set option ${opt.index} as answer key`}
+                        className={`mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded border font-mono text-xs font-semibold transition-colors duration-150 ${
+                          isCorrect
+                            ? "border-[var(--color-success)] bg-[var(--color-success)] text-white"
+                            : "border-rule-2 bg-surface text-ink-2 hover:border-ink"
+                        }`}
+                      >
+                        {opt.index}
+                      </button>
+
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <input
+                          type="text"
+                          value={opt.text}
+                          onChange={(e) =>
+                            updateOption(opt.index, { text: e.target.value })
+                          }
+                          onPaste={async (e) => {
+                            const items = e.clipboardData?.items;
+                            if (!items) return;
+                            for (const item of Array.from(items)) {
+                              if (item.type.startsWith("image/")) {
+                                const file = item.getAsFile();
+                                if (file) {
+                                  e.preventDefault();
+                                  await handleOptionImageUpload(
+                                    opt.index,
+                                    file
+                                  );
+                                }
+                              }
+                            }
+                          }}
+                          placeholder={`Option ${opt.index} text, LaTeX, or Ctrl+V image`}
+                          className="field-input font-sinhala min-h-8 py-1"
+                        />
+                        {opt.diagramUrl && (
+                          <div className="flex items-center gap-2">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={opt.diagramUrl}
+                              alt={`Option ${opt.index} diagram`}
+                              className="h-12 rounded-sm border border-rule bg-white object-contain p-0.5"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateOption(opt.index, {
+                                  diagramUrl: undefined,
+                                })
+                              }
+                              className="btn-ghost text-xs text-muted hover:text-[var(--color-danger)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" /> Remove image
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <label
+                        title="Attach diagram to this option"
+                        className="mt-1 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded border border-rule-2 bg-surface text-ink-2 hover:bg-paper-2 hover:text-ink transition-colors duration-150"
+                      >
+                        <ImagePlus className="h-4 w-4" />
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          disabled={uploadingOptionIdx === opt.index}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleOptionImageUpload(opt.index, f);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Answer Key (Mandatory) */}
+          <div className="pt-4 border-t border-rule">
+            <label
+              htmlFor="q-answer"
+              className="block text-xs font-medium text-muted mb-1.5"
+            >
+              Answer key (required)
+            </label>
+            {isMcq ? (
+              <div className="grid grid-cols-5 gap-1.5">
+                {["1", "2", "3", "4", "5"].map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    onClick={() => setAnswerKey(num)}
+                    className={`min-h-9 rounded border font-mono text-sm font-semibold transition-colors duration-150 ${
+                      answerKey.trim() === num
+                        ? "border-[var(--color-success)] bg-[var(--color-success)] text-white"
+                        : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                    }`}
+                  >
+                    ({num})
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <textarea
+                id="q-answer"
+                rows={3}
+                value={answerKey}
+                onChange={(e) => setAnswerKey(e.target.value)}
+                placeholder="Enter Sinhala marking scheme or final answers with $LaTeX$"
+                className="field-input font-sinhala py-2"
+              />
+            )}
+          </div>
+
+          {/* Optional Explanation */}
+          <div>
+            <label
+              htmlFor="q-exp"
+              className="block text-xs font-medium text-muted mb-1.5"
+            >
+              Detailed explanation (optional, included in Answer Key Section B)
+            </label>
+            <textarea
+              id="q-exp"
+              rows={3}
+              value={explanation}
+              onChange={(e) => setExplanation(e.target.value)}
+              placeholder="$F = ma$ සමීකරණයට අනුව, $a = \frac{10}{2} = 5\text{ m s}^{-2}$ වේ."
+              className="field-input font-sinhala py-2"
+            />
+          </div>
+
+          {/* Anti-Word Diagram Placement Manager */}
+          <div className="pt-4 border-t border-rule space-y-2.5">
+            <h2 className="text-sm font-semibold text-ink">
+              Diagrams and placement
+            </h2>
+            <DiagramManager
+              diagrams={diagrams}
+              onChange={setDiagrams}
+              isMcq={isMcq}
+              onInsertPlaceholder={(key) => insertIntoBody(`\n[${key}]\n`)}
+            />
+          </div>
+        </div>
+
+        {/* RIGHT PANEL: 1:1 Locked A4 Print Preview */}
+        <div className="lg:col-span-6 lg:sticky lg:top-[72px] space-y-4">
+          <ScaledPaperViewport
+            widthMm={isMcq ? 90 : 186}
+            defaultFit
+            minZoom={50}
+            maxZoom={150}
+            maxHeightClass="max-h-[72vh]"
+            headerLeft={
+              <div className="font-medium text-ink">
+                1:1 A4 preview{" "}
+                <span className="ml-1 text-accent tabular-nums">
+                  {isMcq ? "90 mm column" : "186 mm full width"}
+                </span>
+              </div>
+            }
+            toolbarControls={
+              <>
+                <select
+                  aria-label="Preview font family"
+                  value={previewFont}
+                  onChange={(e) =>
+                    setPreviewFont(e.target.value as FontFamilyChoice)
+                  }
+                  className="field-input w-auto min-h-7 py-0.5 text-xs"
+                >
+                  <option value="noto">Noto Sans Sinhala</option>
+                  <option value="abhaya">Abhaya Libre</option>
+                </select>
+
+                <select
+                  aria-label="Preview font size"
+                  value={previewFontSize}
+                  onChange={(e) => setPreviewFontSize(Number(e.target.value))}
+                  className="field-input w-auto min-h-7 py-0.5 text-xs tabular-nums"
+                >
+                  {[9, 9.5, 10, 10.5, 11, 12].map((pt) => (
+                    <option key={pt} value={pt}>
+                      {pt} pt
+                    </option>
+                  ))}
+                </select>
+
+                <label className="inline-flex items-center gap-1.5 text-ink-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showGuides}
+                    onChange={(e) => setShowGuides(e.target.checked)}
+                    className="rounded-sm border-rule-2 accent-[var(--color-accent)]"
+                  />
+                  Guides
+                </label>
+              </>
+            }
+            sheetHeader={
+              <div
+                className="mb-1.5 flex items-center justify-between px-0.5 text-xs text-muted tabular-nums border-b border-rule-2 pb-1"
+                style={{ width: isMcq ? "90mm" : "186mm" }}
+              >
+                <span className="inline-flex items-center gap-1">
+                  <Ruler className="h-3 w-3" /> 0 mm
+                </span>
+                <span>{isMcq ? "A4 MCQ column" : "A4 full column"}</span>
+                <span>{isMcq ? "90 mm" : "186 mm"}</span>
+              </div>
+            }
+          >
+            <div
+              className={`exam-paper-surface bg-white p-[3mm] ${
+                isMcq ? "a4-preview-mcq-col" : "a4-preview-full-col"
+              } ${
+                previewFont === "abhaya"
+                  ? "paper-font-abhaya"
+                  : "paper-font-noto"
+              }`}
+              style={{
+                fontSize: `${previewFontSize}pt`,
+                width: isMcq ? "90mm" : "186mm",
+                boxShadow: "var(--shadow-sheet)",
+              }}
+            >
+              {deferredBody.trim() || deferredDiagrams.length > 0 ? (
+                <QuestionRenderer
+                  question={previewQuestion}
+                  questionNumber={1}
+                  showEditorGuides={showGuides}
+                />
+              ) : (
+                <div className="py-12 text-center text-xs text-muted font-sans">
+                  Type question content on the left to inspect the exact printed
+                  layout.
+                </div>
+              )}
+            </div>
+          </ScaledPaperViewport>
+
+          {/* Live Answer Key and Explanation Preview */}
+          {(deferredAnswer.trim() || deferredExplanation.trim()) && (
+            <div className="panel p-4 space-y-2 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted">
+                  Answer key preview
+                </span>
+                {difficulty !== "STANDARD" && (
+                  <span
+                    className="rounded px-2 py-0.5 text-xs font-medium"
+                    style={
+                      difficulty === "VERY_HARD"
+                        ? {
+                            backgroundColor: "var(--color-danger-bg)",
+                            color: "var(--color-danger)",
+                          }
+                        : {
+                            backgroundColor: "var(--color-warning-bg)",
+                            color: "var(--color-warning)",
+                          }
+                    }
+                  >
+                    {difficulty === "VERY_HARD" ? "Very hard" : "Hard"}
+                  </span>
+                )}
+              </div>
+              {deferredAnswer.trim() && (
+                <div className="font-medium text-ink font-sinhala">
+                  Answer:{" "}
+                  {isMcq ? (
+                    <span className="font-mono">({deferredAnswer.trim()})</span>
+                  ) : (
+                    <MathText text={deferredAnswer} inline />
+                  )}
+                </div>
+              )}
+              {deferredExplanation.trim() && (
+                <div className="pt-2 border-t border-rule text-ink-2 font-sinhala">
+                  <div className="font-sans text-xs font-medium text-muted mb-1">
+                    Explanation
+                  </div>
+                  <MathText text={deferredExplanation} />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

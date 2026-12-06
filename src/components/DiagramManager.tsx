@@ -1,0 +1,629 @@
+"use client";
+
+import React, { useRef, useState } from "react";
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  ArrowDown,
+  ArrowUp,
+  ImagePlus,
+  RotateCcw,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import {
+  createDefaultDiagram,
+  type DiagramAlignment,
+  type DiagramConfig,
+  type DiagramPlacement,
+} from "@/lib/types";
+
+interface DiagramManagerProps {
+  diagrams: DiagramConfig[];
+  onChange: (next: DiagramConfig[]) => void;
+  isMcq: boolean;
+  onInsertPlaceholder?: (key: string) => void;
+}
+
+export async function uploadImageFile(file: File): Promise<string> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await fetch("/api/upload", {
+    method: "POST",
+    body: formData,
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || "Upload failed. Check the file format and try again.");
+  }
+  return data.url as string;
+}
+
+const PLACEMENT_OPTIONS: Array<{
+  value: DiagramPlacement;
+  label: string;
+  hint: string;
+}> = [
+  {
+    value: "BELOW_TEXT",
+    label: "Below text",
+    hint: "Placed cleanly underneath the question body",
+  },
+  {
+    value: "SIDE_BY_SIDE",
+    label: "Side by side",
+    hint: "Fixed text and diagram column split with no wrapping",
+  },
+  {
+    value: "INLINE_PLACEHOLDER",
+    label: "Inline tag",
+    hint: "Renders inside the body wherever [IMG_1] appears",
+  },
+  {
+    value: "FREE_BOX",
+    label: "Free box",
+    hint: "Exact X and Y millimeter position inside a fixed height container",
+  },
+];
+
+const PLACEMENT_NAMES: Record<DiagramPlacement, string> = {
+  BELOW_TEXT: "Below text",
+  SIDE_BY_SIDE: "Side by side",
+  INLINE_PLACEHOLDER: "Inline tag",
+  FREE_BOX: "Free box",
+};
+
+export function DiagramManager({
+  diagrams,
+  onChange,
+  isMcq,
+  onInsertPlaceholder,
+}: DiagramManagerProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const maxWidthMm = isMcq ? 90 : 186;
+
+  const handleFiles = async (files: FileList | File[]) => {
+    const fileArr = Array.from(files).filter((f) =>
+      f.type.startsWith("image/")
+    );
+    if (fileArr.length === 0) {
+      setError("Select or paste a PNG, JPG, WebP, or SVG image.");
+      return;
+    }
+
+    setError(null);
+    setUploading(true);
+    try {
+      const uploaded: DiagramConfig[] = [];
+      let nextIdx = diagrams.length + 1;
+      for (const file of fileArr) {
+        const url = await uploadImageFile(file);
+        uploaded.push(createDefaultDiagram(url, nextIdx, isMcq));
+        nextIdx += 1;
+      }
+      const nextList = [...diagrams, ...uploaded];
+      onChange(nextList);
+      if (uploaded[0]) setExpandedId(uploaded[0].id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Image upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handlePaste = async (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const imageFiles: File[] = [];
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        const f = item.getAsFile();
+        if (f) imageFiles.push(f);
+      }
+    }
+    if (imageFiles.length > 0) {
+      e.preventDefault();
+      await handleFiles(imageFiles);
+    }
+  };
+
+  const updateDiagram = (id: string, patch: Partial<DiagramConfig>) => {
+    onChange(diagrams.map((d) => (d.id === id ? { ...d, ...patch } : d)));
+  };
+
+  const removeDiagram = (id: string) => {
+    onChange(diagrams.filter((d) => d.id !== id));
+  };
+
+  const moveDiagram = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= diagrams.length) return;
+    const copy = [...diagrams];
+    const [item] = copy.splice(idx, 1);
+    copy.splice(target, 0, item);
+    onChange(copy);
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* Upload and Clipboard Paste Dropzone */}
+      <div
+        tabIndex={0}
+        onPaste={handlePaste}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          if (e.dataTransfer.files?.length) {
+            handleFiles(e.dataTransfer.files);
+          }
+        }}
+        className={`rounded border border-dashed p-3.5 transition-colors duration-200 ${
+          dragOver
+            ? "border-accent bg-accent-subtle/40"
+            : "border-rule-2 bg-paper hover:border-ink-2"
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <ImagePlus className="h-5 w-5 text-muted shrink-0" />
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-ink">
+                Drop an image here or click and press{" "}
+                <kbd className="rounded border border-rule-2 bg-surface px-1.5 py-0.5 font-mono text-xs text-ink">
+                  Ctrl+V
+                </kbd>
+              </div>
+              <div className="text-xs text-muted">
+                Saved locally in{" "}
+                <span className="font-mono">/public/uploads/diagrams/</span>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => fileInputRef.current?.click()}
+            className="btn-secondary shrink-0"
+          >
+            <Upload className="h-4 w-4" />
+            {uploading ? "Uploading…" : "Browse file"}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files?.length) {
+                handleFiles(e.target.files);
+                e.target.value = "";
+              }
+            }}
+          />
+        </div>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="rounded border px-3 py-2 text-xs"
+          style={{
+            borderColor: "var(--color-danger-rule)",
+            backgroundColor: "var(--color-danger-bg)",
+            color: "var(--color-danger)",
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {/* Attached Diagrams List */}
+      {diagrams.length > 0 && (
+        <div className="divide-y divide-rule border border-rule rounded bg-surface">
+          {diagrams.map((diag, idx) => {
+            const isOpen = expandedId === diag.id || diagrams.length === 1;
+            return (
+              <div key={diag.id}>
+                <div className="flex items-center justify-between gap-2 bg-paper px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId(isOpen ? null : diag.id)}
+                    className="flex items-center gap-3 text-left min-w-0 flex-1"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={diag.url}
+                      alt=""
+                      className="h-9 w-12 rounded-sm border border-rule bg-white object-contain p-0.5 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-ink truncate">
+                        Diagram {idx + 1}: {PLACEMENT_NAMES[diag.placement]}
+                      </div>
+                      <div className="text-xs text-muted tabular-nums">
+                        {diag.widthMm} mm wide, {diag.alignment}
+                        {diag.placement === "INLINE_PLACEHOLDER"
+                          ? `, [${diag.placeholderKey || `IMG_${idx + 1}`}]`
+                          : ""}
+                      </div>
+                    </div>
+                  </button>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => moveDiagram(idx, -1)}
+                      disabled={idx === 0}
+                      aria-label="Move diagram up"
+                      className="btn-ghost px-1.5"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveDiagram(idx, 1)}
+                      disabled={idx === diagrams.length - 1}
+                      aria-label="Move diagram down"
+                      className="btn-ghost px-1.5"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeDiagram(diag.id)}
+                      aria-label="Remove diagram"
+                      className="btn-ghost px-1.5 hover:text-[var(--color-danger)]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {isOpen && (
+                  <div className="p-3.5 space-y-4 text-xs border-t border-rule">
+                    {/* Placement Mode */}
+                    <div>
+                      <span className="block font-medium text-ink mb-1.5">
+                        Placement mode
+                      </span>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                        {PLACEMENT_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            title={opt.hint}
+                            onClick={() =>
+                              updateDiagram(diag.id, { placement: opt.value })
+                            }
+                            className={`rounded border px-2 py-1.5 text-center font-medium transition-colors duration-150 ${
+                              diag.placement === opt.value
+                                ? "border-ink bg-ink text-surface"
+                                : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Inline Placeholder controls */}
+                    {diag.placement === "INLINE_PLACEHOLDER" && (
+                      <div className="well p-3 flex flex-wrap items-center gap-2">
+                        <label className="font-medium text-ink">
+                          Placeholder key
+                        </label>
+                        <input
+                          type="text"
+                          value={diag.placeholderKey || `IMG_${idx + 1}`}
+                          onChange={(e) =>
+                            updateDiagram(diag.id, {
+                              placeholderKey: e.target.value.trim(),
+                            })
+                          }
+                          className="field-input w-28 font-mono text-xs min-h-8 py-1"
+                        />
+                        {onInsertPlaceholder && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onInsertPlaceholder(
+                                diag.placeholderKey || `IMG_${idx + 1}`
+                              )
+                            }
+                            className="btn-secondary min-h-8 py-1 text-xs"
+                          >
+                            Insert [{diag.placeholderKey || `IMG_${idx + 1}`}]
+                            into body
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Side by side split ratio */}
+                    {diag.placement === "SIDE_BY_SIDE" && (
+                      <div className="well p-3 space-y-1.5">
+                        <div className="flex justify-between font-medium text-ink-2 tabular-nums">
+                          <span>
+                            Text column: {diag.splitRatioPercent ?? 62}%
+                          </span>
+                          <span>
+                            Diagram column:{" "}
+                            {100 - (diag.splitRatioPercent ?? 62)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={35}
+                          max={80}
+                          value={diag.splitRatioPercent ?? 62}
+                          onChange={(e) =>
+                            updateDiagram(diag.id, {
+                              splitRatioPercent: Number(e.target.value),
+                            })
+                          }
+                          className="w-full accent-[var(--color-accent)]"
+                        />
+                      </div>
+                    )}
+
+                    {/* Free Box coordinates */}
+                    {diag.placement === "FREE_BOX" && (
+                      <div className="well p-3 space-y-2">
+                        <div className="font-medium text-ink">
+                          Fixed height box coordinates (millimeters)
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          <label className="block">
+                            <span className="text-muted">Box height</span>
+                            <input
+                              type="number"
+                              min={15}
+                              max={160}
+                              value={diag.freeBoxHeightMm ?? 45}
+                              onChange={(e) =>
+                                updateDiagram(diag.id, {
+                                  freeBoxHeightMm: Number(e.target.value),
+                                })
+                              }
+                              className="field-input mt-1 font-mono text-xs min-h-8 py-1"
+                            />
+                          </label>
+                          <label className="block">
+                            <span className="text-muted">X offset</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={maxWidthMm}
+                              value={diag.xMm ?? 10}
+                              onChange={(e) =>
+                                updateDiagram(diag.id, {
+                                  xMm: Number(e.target.value),
+                                })
+                              }
+                              className="field-input mt-1 font-mono text-xs min-h-8 py-1"
+                            />
+                          </label>
+                          <label className="block">
+                            <span className="text-muted">Y offset</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={140}
+                              value={diag.yMm ?? 4}
+                              onChange={(e) =>
+                                updateDiagram(diag.id, {
+                                  yMm: Number(e.target.value),
+                                })
+                              }
+                              className="field-input mt-1 font-mono text-xs min-h-8 py-1"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Width + Alignment */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <div className="flex justify-between font-medium text-ink mb-1">
+                          <span>Physical width</span>
+                          <span className="text-muted tabular-nums">
+                            {diag.widthMm} / {maxWidthMm} mm
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="range"
+                            min={12}
+                            max={maxWidthMm}
+                            value={Math.min(diag.widthMm, maxWidthMm)}
+                            onChange={(e) =>
+                              updateDiagram(diag.id, {
+                                widthMm: Number(e.target.value),
+                              })
+                            }
+                            className="flex-1 accent-[var(--color-accent)]"
+                          />
+                          <input
+                            type="number"
+                            min={10}
+                            max={186}
+                            value={diag.widthMm}
+                            onChange={(e) =>
+                              updateDiagram(diag.id, {
+                                widthMm: Number(e.target.value),
+                              })
+                            }
+                            className="field-input w-16 font-mono text-xs text-right min-h-8 py-1"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="block font-medium text-ink mb-1">
+                          Alignment
+                        </span>
+                        <div className="grid grid-cols-3 gap-1">
+                          {(
+                            [
+                              { val: "left", icon: AlignLeft, label: "Left" },
+                              {
+                                val: "center",
+                                icon: AlignCenter,
+                                label: "Center",
+                              },
+                              { val: "right", icon: AlignRight, label: "Right" },
+                            ] as Array<{
+                              val: DiagramAlignment;
+                              icon: React.ComponentType<{ className?: string }>;
+                              label: string;
+                            }>
+                          ).map(({ val, icon: Icon, label }) => (
+                            <button
+                              key={val}
+                              type="button"
+                              onClick={() =>
+                                updateDiagram(diag.id, { alignment: val })
+                              }
+                              className={`flex items-center justify-center gap-1 rounded border py-1.5 font-medium transition-colors duration-150 ${
+                                diag.alignment === val
+                                  ? "border-ink bg-ink text-surface"
+                                  : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                              }`}
+                            >
+                              <Icon className="h-3.5 w-3.5" />
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 4-Side Millimeter Margins */}
+                    <div>
+                      <span className="block font-medium text-ink mb-1">
+                        Margins (mm)
+                      </span>
+                      <div className="grid grid-cols-4 gap-2">
+                        {(
+                          [
+                            ["marginTopMm", "Top"],
+                            ["marginBottomMm", "Bottom"],
+                            ["marginLeftMm", "Left"],
+                            ["marginRightMm", "Right"],
+                          ] as const
+                        ).map(([field, label]) => (
+                          <label key={field} className="block">
+                            <span className="text-muted">{label}</span>
+                            <input
+                              type="number"
+                              step={0.5}
+                              min={-10}
+                              max={40}
+                              value={diag[field]}
+                              onChange={(e) =>
+                                updateDiagram(diag.id, {
+                                  [field]: Number(e.target.value),
+                                })
+                              }
+                              className="field-input mt-0.5 font-mono text-xs min-h-8 py-1"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Scanned Past Paper Cleanup */}
+                    <div className="well p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="inline-flex items-center gap-2 font-medium text-ink cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={diag.multiplyBlend}
+                            onChange={(e) =>
+                              updateDiagram(diag.id, {
+                                multiplyBlend: e.target.checked,
+                              })
+                            }
+                            className="rounded-sm border-rule-2 accent-[var(--color-accent)]"
+                          />
+                          Multiply blend (removes grey scan background)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateDiagram(diag.id, {
+                              brightness: 100,
+                              contrast: 100,
+                              multiplyBlend: true,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 text-muted hover:text-ink"
+                        >
+                          <RotateCcw className="h-3 w-3" /> Reset
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <div className="flex justify-between text-muted tabular-nums">
+                            <span>Brightness</span>
+                            <span className="font-mono">{diag.brightness}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={60}
+                            max={150}
+                            value={diag.brightness}
+                            onChange={(e) =>
+                              updateDiagram(diag.id, {
+                                brightness: Number(e.target.value),
+                              })
+                            }
+                            className="w-full accent-[var(--color-accent)]"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex justify-between text-muted tabular-nums">
+                            <span>Contrast</span>
+                            <span className="font-mono">{diag.contrast}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={60}
+                            max={200}
+                            value={diag.contrast}
+                            onChange={(e) =>
+                              updateDiagram(diag.id, {
+                                contrast: Number(e.target.value),
+                              })
+                            }
+                            className="w-full accent-[var(--color-accent)]"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

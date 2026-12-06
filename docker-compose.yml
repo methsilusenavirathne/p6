@@ -1,0 +1,14 @@
+services:
+  physics-studio:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=file:/data/physics.db
+      - UPLOAD_DIR=/data/uploads/diagrams
+    volumes:
+      - physics_data:/data
+    restart: unless-stopped
+
+volumes:
+  physics_data:

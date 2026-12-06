@@ -1,0 +1,332 @@
+"use client";
+
+import React, { memo } from "react";
+import { MathText } from "./MathText";
+import {
+  getOrderedMcqOptions,
+  type DiagramConfig,
+  type McqOption,
+  type OptionColumnLayout,
+  type QuestionType,
+} from "@/lib/types";
+
+export interface QuestionRenderData {
+  type: QuestionType;
+  bodyText: string;
+  options: McqOption[] | null;
+  optionColumns?: OptionColumnLayout;
+  diagrams: DiagramConfig[];
+}
+
+interface QuestionRendererProps {
+  question: QuestionRenderData;
+  questionNumber?: number | string;
+  optionOrder?: number[] | null;
+  showEditorGuides?: boolean;
+  className?: string;
+}
+
+function DiagramImage({
+  diagram,
+  maxWidthPercent = false,
+}: {
+  diagram: DiagramConfig;
+  maxWidthPercent?: boolean;
+}) {
+  if (!diagram.url) return null;
+
+  const filterParts: string[] = [];
+  if (diagram.brightness !== 100) {
+    filterParts.push(`brightness(${diagram.brightness}%)`);
+  }
+  if (diagram.contrast !== 100) {
+    filterParts.push(`contrast(${diagram.contrast}%)`);
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={diagram.url}
+      alt={diagram.placeholderKey || "Physics diagram"}
+      style={{
+        width: `${diagram.widthMm}mm`,
+        maxWidth: maxWidthPercent ? "100%" : "100%",
+        height: "auto",
+        display: "block",
+        mixBlendMode: diagram.multiplyBlend ? "multiply" : "normal",
+        filter: filterParts.length > 0 ? filterParts.join(" ") : undefined,
+      }}
+    />
+  );
+}
+
+function AlignedDiagramBlock({
+  diagram,
+  showEditorGuides,
+}: {
+  diagram: DiagramConfig;
+  showEditorGuides?: boolean;
+}) {
+  const justify =
+    diagram.alignment === "left"
+      ? "flex-start"
+      : diagram.alignment === "right"
+        ? "flex-end"
+        : "center";
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: justify,
+        marginTop: `${diagram.marginTopMm}mm`,
+        marginBottom: `${diagram.marginBottomMm}mm`,
+        marginLeft: `${diagram.marginLeftMm}mm`,
+        marginRight: `${diagram.marginRightMm}mm`,
+      }}
+      className={
+        showEditorGuides ? "outline outline-1 outline-dashed outline-indigo-300/80" : ""
+      }
+    >
+      <DiagramImage diagram={diagram} />
+    </div>
+  );
+}
+
+function FreeBoxDiagramBlock({
+  diagram,
+  showEditorGuides,
+}: {
+  diagram: DiagramConfig;
+  showEditorGuides?: boolean;
+}) {
+  const boxHeight = diagram.freeBoxHeightMm ?? 45;
+  const x = diagram.xMm ?? 0;
+  const y = diagram.yMm ?? 0;
+
+  return (
+    <div
+      style={{
+        position: "relative",
+        width: "100%",
+        height: `${boxHeight}mm`,
+        marginTop: `${diagram.marginTopMm}mm`,
+        marginBottom: `${diagram.marginBottomMm}mm`,
+        overflow: "hidden",
+      }}
+      className={
+        showEditorGuides
+          ? "border border-dashed border-emerald-400 bg-emerald-50/20"
+          : ""
+      }
+    >
+      <div
+        style={{
+          position: "absolute",
+          left: `${x}mm`,
+          top: `${y}mm`,
+        }}
+      >
+        <DiagramImage diagram={diagram} />
+      </div>
+    </div>
+  );
+}
+
+export const QuestionRenderer = memo(function QuestionRenderer({
+  question,
+  questionNumber,
+  optionOrder,
+  showEditorGuides = false,
+  className = "",
+}: QuestionRendererProps) {
+  const diagrams = question.diagrams || [];
+
+  const sideDiagrams = diagrams.filter((d) => d.placement === "SIDE_BY_SIDE");
+  const belowDiagrams = diagrams.filter((d) => d.placement === "BELOW_TEXT");
+  const freeBoxDiagrams = diagrams.filter((d) => d.placement === "FREE_BOX");
+  const inlineMap = new Map<string, DiagramConfig>();
+  for (const d of diagrams) {
+    if (d.placement === "INLINE_PLACEHOLDER" && d.placeholderKey) {
+      inlineMap.set(d.placeholderKey.trim(), d);
+    }
+  }
+
+  const renderPlaceholder = (key: string) => {
+    const diag = inlineMap.get(key);
+    if (!diag) return null;
+    return (
+      <span className="block w-full">
+        <AlignedDiagramBlock
+          diagram={diag}
+          showEditorGuides={showEditorGuides}
+        />
+      </span>
+    );
+  };
+
+  const formattedNum =
+    questionNumber !== undefined && questionNumber !== ""
+      ? typeof questionNumber === "number"
+        ? `${String(questionNumber).padStart(2, "0")}.`
+        : `${questionNumber}`
+      : null;
+
+  const firstSide = sideDiagrams[0];
+  const splitTextPct = firstSide?.splitRatioPercent ?? 62;
+  const splitImgPct = Math.max(15, 100 - splitTextPct);
+
+  const orderedOptions =
+    question.type === "MCQ"
+      ? getOrderedMcqOptions(question.options, optionOrder)
+      : [];
+
+  const optionCols = question.optionColumns ?? 1;
+  const optionGridStyle: React.CSSProperties =
+    optionCols === 5
+      ? {
+          display: "grid",
+          gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+          gap: "1.5mm 2mm",
+        }
+      : optionCols === 2
+        ? {
+            display: "grid",
+            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+            gap: "1.2mm 3mm",
+          }
+        : {
+            display: "flex",
+            flexDirection: "column",
+            gap: "1mm",
+          };
+
+  const bodyBlock = (
+    <div className="min-w-0 flex-1">
+      <MathText
+        text={question.bodyText}
+        renderPlaceholder={inlineMap.size > 0 ? renderPlaceholder : undefined}
+      />
+    </div>
+  );
+
+  return (
+    <div className={`exam-question-block text-black ${className}`}>
+      <div className="flex items-start gap-[1.8mm]">
+        {formattedNum && (
+          <div className="shrink-0 font-semibold tabular-nums select-none min-w-[6mm]">
+            {formattedNum}
+          </div>
+        )}
+
+        <div className="min-w-0 flex-1">
+          {/* Body Text (+ optional SIDE_BY_SIDE non-breaking layout) */}
+          {sideDiagrams.length > 0 ? (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                gap: "2.5mm",
+                width: "100%",
+              }}
+            >
+              <div style={{ width: `${splitTextPct}%`, minWidth: 0 }}>
+                {bodyBlock}
+              </div>
+              <div
+                style={{
+                  width: `${splitImgPct}%`,
+                  minWidth: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems:
+                    firstSide.alignment === "left"
+                      ? "flex-start"
+                      : firstSide.alignment === "right"
+                        ? "flex-end"
+                        : "center",
+                  gap: "2mm",
+                }}
+              >
+                {sideDiagrams.map((diag) => (
+                  <div
+                    key={diag.id}
+                    style={{
+                      marginTop: `${diag.marginTopMm}mm`,
+                      marginBottom: `${diag.marginBottomMm}mm`,
+                      marginLeft: `${diag.marginLeftMm}mm`,
+                      marginRight: `${diag.marginRightMm}mm`,
+                      maxWidth: "100%",
+                    }}
+                    className={
+                      showEditorGuides
+                        ? "outline outline-1 outline-dashed outline-indigo-300/80"
+                        : ""
+                    }
+                  >
+                    <DiagramImage diagram={diag} maxWidthPercent />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            bodyBlock
+          )}
+
+          {/* BELOW_TEXT diagrams */}
+          {belowDiagrams.map((diag) => (
+            <AlignedDiagramBlock
+              key={diag.id}
+              diagram={diag}
+              showEditorGuides={showEditorGuides}
+            />
+          ))}
+
+          {/* FREE_BOX fixed-height non-breaking diagrams */}
+          {freeBoxDiagrams.map((diag) => (
+            <FreeBoxDiagramBlock
+              key={diag.id}
+              diagram={diag}
+              showEditorGuides={showEditorGuides}
+            />
+          ))}
+
+          {/* MCQ Options */}
+          {question.type === "MCQ" && orderedOptions.length > 0 && (
+            <div style={{ marginTop: "2mm", ...optionGridStyle }}>
+              {orderedOptions.map((opt, displayIdx) => (
+                <div
+                  key={opt.index}
+                  className="flex items-start gap-[1.4mm] min-w-0"
+                >
+                  <span className="shrink-0 tabular-nums">
+                    ({displayIdx + 1})
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    {opt.text && <MathText text={opt.text} inline />}
+                    {opt.diagramUrl && (
+                      <div className="mt-[1mm]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={opt.diagramUrl}
+                          alt={`Option ${displayIdx + 1}`}
+                          style={{
+                            maxWidth: "100%",
+                            maxHeight: optionCols === 5 ? "18mm" : "28mm",
+                            width: "auto",
+                            height: "auto",
+                            mixBlendMode: "multiply",
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+});

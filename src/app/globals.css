@@ -1,0 +1,379 @@
+/* Hallmark · shape: app screen · genre: editorial · theme: specimen · posture: restrained · v2.0.0 */
+/* critique: Drafting-desk warm paper ground with hairline rules and Geist UI typography so the white A4 exam sheet is the sole elevated surface. */
+/* waive 7b: physical A4 print sheet requires pure white paper and pure black print ink for laser and PDF printing fidelity. */
+/* waive 22: physical A4 print sheet requires zero-chroma white and black print tokens for clean laser output. */
+/* waive 37: specification requires Noto Sans Sinhala and Abhaya Libre toggle for Sinhala exam papers alongside Geist UI and Geist Mono code. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Warm archival paper surfaces (OKLCH) */
+  --color-paper: oklch(96.5% 0.012 82);
+  --color-paper-2: oklch(93.8% 0.015 80);
+  --color-paper-3: oklch(89.8% 0.018 78);
+  --color-surface: oklch(99.2% 0.004 82);
+
+  /* Ink scale */
+  --color-ink: oklch(17% 0.012 60);
+  --color-ink-2: oklch(30% 0.012 60);
+  --color-muted: oklch(46% 0.012 65);
+
+  /* Hairline rules */
+  --color-rule: oklch(83% 0.014 75);
+  --color-rule-2: oklch(68% 0.016 72);
+
+  /* Single blueprint signal accent (<5% viewport footprint) */
+  --color-accent: oklch(44% 0.17 262);
+  --color-accent-ink: oklch(98% 0.008 82);
+  --color-accent-subtle: oklch(93% 0.032 262);
+  --color-focus: oklch(48% 0.18 262);
+
+  /* Semantic state tokens */
+  --color-success: oklch(42% 0.12 155);
+  --color-success-bg: oklch(94% 0.028 155);
+  --color-success-rule: oklch(78% 0.06 155);
+  --color-warning: oklch(46% 0.13 68);
+  --color-warning-bg: oklch(94% 0.036 75);
+  --color-warning-rule: oklch(78% 0.08 72);
+  --color-danger: oklch(46% 0.17 25);
+  --color-danger-bg: oklch(95% 0.028 25);
+  --color-danger-rule: oklch(78% 0.08 25);
+
+  /* Print paper absolute tokens */
+  --color-sheet: oklch(100% 0 0);
+  --color-sheet-ink: oklch(0% 0 0);
+  --color-sheet-rule: oklch(76% 0.006 250);
+  --color-guide: oklch(54% 0.17 25 / 0.45);
+  --shadow-sheet: 0 1px 3px oklch(20% 0.01 60 / 0.14),
+    0 0 0 1px oklch(30% 0.01 60 / 0.12);
+
+  /* Spacing & motion */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-micro: 140ms;
+  --dur-short: 240ms;
+
+  /* Fonts */
+  --font-geist: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-geist-mono: "Geist Mono", ui-monospace, monospace;
+  --font-noto-sinhala: "Noto Sans Sinhala", sans-serif;
+  --font-abhaya-libre: "Abhaya Libre", serif;
+}
+
+html,
+body {
+  overflow-x: clip;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-geist), var(--font-noto-sinhala), system-ui, sans-serif;
+  font-synthesis: none;
+  text-wrap: pretty;
+  scrollbar-color: var(--color-rule-2) transparent;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  text-wrap: balance;
+}
+
+/* Instant focus ring on every interactive element */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-accent-subtle);
+  color: var(--color-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ================================
+   Reusable Studio Control Primitives
+   ================================ */
+@layer components {
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-ink);
+    background-color: var(--color-ink);
+    color: var(--color-surface);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 600;
+    transition: background-color var(--dur-short) var(--ease-out),
+      transform var(--dur-micro) var(--ease-out);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--color-ink-2);
+  }
+  .btn-primary:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-rule-2);
+    background-color: transparent;
+    color: var(--color-ink);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+    transition: background-color var(--dur-short) var(--ease-out),
+      border-color var(--dur-short) var(--ease-out),
+      transform var(--dur-micro) var(--ease-out);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background-color: var(--color-paper-2);
+    border-color: var(--color-ink-2);
+  }
+  .btn-secondary:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .btn-secondary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: var(--color-ink-2);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+    transition: background-color var(--dur-short) var(--ease-out),
+      color var(--dur-short) var(--ease-out);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background-color: var(--color-paper-2);
+    color: var(--color-ink);
+  }
+  .btn-ghost:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .field-input {
+    width: 100%;
+    min-height: 36px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-rule-2);
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    transition: border-color var(--dur-short) var(--ease-out);
+  }
+  .field-input:hover {
+    border-color: var(--color-ink-2);
+  }
+
+  .panel {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-md);
+  }
+
+  .well {
+    background-color: var(--color-paper-2);
+    border-radius: var(--radius-sm);
+  }
+}
+
+/* ================================
+   Exam Paper Typography & KaTeX
+   ================================ */
+.paper-font-noto {
+  font-family: var(--font-noto-sinhala), "Noto Sans Sinhala", sans-serif;
+}
+
+.paper-font-abhaya {
+  font-family: var(--font-abhaya-libre), "Abhaya Libre", var(--font-noto-sinhala), serif;
+}
+
+.exam-paper-surface {
+  color: var(--color-sheet-ink);
+  background: var(--color-sheet);
+  line-height: 1.55;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
+}
+
+.exam-paper-surface .katex {
+  font-size: 1.04em;
+}
+
+.exam-paper-surface .katex-display {
+  margin: 0.35em 0;
+  overflow-x: visible;
+}
+
+/* Spacing presets for question items */
+.paper-spacing-compact .exam-question-block {
+  margin-bottom: 3.2mm;
+}
+.paper-spacing-normal .exam-question-block {
+  margin-bottom: 5.5mm;
+}
+.paper-spacing-airy .exam-question-block {
+  margin-bottom: 8.5mm;
+}
+
+/* Non-breaking question blocks */
+.exam-question-block {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+}
+
+/* Manual column/page breaks */
+.manual-break-column {
+  break-before: column;
+  page-break-before: auto;
+  -webkit-column-break-before: always;
+}
+
+.manual-break-page {
+  break-before: page;
+  page-break-before: always;
+}
+
+/* 2-Column MCQ Paper Layout (210mm - 2*12mm = 186mm content; 2*90mm + 6mm gap = 186mm) */
+.a4-mcq-columns {
+  column-count: 2;
+  column-gap: 6mm;
+  column-rule: 0.25mm solid var(--color-sheet-rule);
+  column-fill: auto;
+}
+
+/* Screen A4 Sheet Simulation (sole elevated surface on the drafting mat) */
+.a4-sheet-screen {
+  width: 210mm;
+  min-height: 297mm;
+  padding: 12mm;
+  background: var(--color-sheet);
+  box-shadow: var(--shadow-sheet);
+  box-sizing: border-box;
+  margin-left: auto;
+  margin-right: auto;
+  position: relative;
+}
+
+/* Page-height guide line every 297mm in screen preview */
+.a4-sheet-guides {
+  background-image: linear-gradient(
+    to bottom,
+    transparent calc(297mm - 1px),
+    var(--color-guide) calc(297mm - 1px),
+    var(--color-guide) 297mm
+  );
+  background-size: 100% 297mm;
+}
+
+/* Exact millimeter locked containers for 1:1 Editor Preview */
+.a4-preview-mcq-col {
+  width: 90mm;
+  box-sizing: border-box;
+}
+
+.a4-preview-full-col {
+  width: 186mm;
+  box-sizing: border-box;
+}
+
+/* ================================
+   Strict A4 Portrait Print Rules
+   ================================ */
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    width: 210mm;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: var(--color-sheet) !important;
+    color: var(--color-sheet-ink) !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .a4-print-root {
+    width: 100% !important;
+    max-width: none !important;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: var(--color-sheet) !important;
+    background-image: none !important;
+  }
+
+  .a4-mcq-columns {
+    column-count: 2;
+    column-gap: 6mm;
+    column-rule: 0.25mm solid var(--color-sheet-rule);
+  }
+
+  .exam-question-block {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .exam-header-block {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .answer-key-grid-item {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}
