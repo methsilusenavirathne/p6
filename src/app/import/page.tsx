@@ -614,6 +614,67 @@ export default function QuickImportPage() {
                         </label>
                       </div>
                     </div>
+
+                    {/* Inline Diagram Resize Controls */}
+                    {card.diagrams.length > 0 && (
+                      <div className="space-y-2 rounded border border-rule bg-paper px-3 py-2 text-xs">
+                        {card.diagrams.map((diag, dIdx) => (
+                          <div
+                            key={diag.id}
+                            className="flex flex-wrap items-center gap-2"
+                          >
+                            <span className="font-medium text-ink shrink-0 tabular-nums">
+                              Diagram {dIdx + 1} width:
+                            </span>
+                            <input
+                              type="range"
+                              min={15}
+                              max={180}
+                              value={Math.min(diag.widthMm, 180)}
+                              onChange={(e) =>
+                                updateDraft(card.localId, (d) => ({
+                                  ...d,
+                                  diagrams: d.diagrams.map((item) =>
+                                    item.id === diag.id
+                                      ? { ...item, widthMm: Number(e.target.value) }
+                                      : item
+                                  ),
+                                }))
+                              }
+                              className="flex-1 min-w-[90px] accent-[var(--color-accent)]"
+                            />
+                            <span className="text-muted tabular-nums w-12 text-right">
+                              {diag.widthMm} mm
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {[45, 75, 110, 150].map((presetMm) => (
+                                <button
+                                  key={presetMm}
+                                  type="button"
+                                  onClick={() =>
+                                    updateDraft(card.localId, (d) => ({
+                                      ...d,
+                                      diagrams: d.diagrams.map((item) =>
+                                        item.id === diag.id
+                                          ? { ...item, widthMm: presetMm }
+                                          : item
+                                      ),
+                                    }))
+                                  }
+                                  className={`rounded border px-1.5 py-0.5 font-mono text-[11px] tabular-nums transition-colors duration-150 ${
+                                    diag.widthMm === presetMm
+                                      ? "border-ink bg-ink text-surface"
+                                      : "border-rule bg-surface text-ink-2 hover:border-ink-2"
+                                  }`}
+                                >
+                                  {presetMm}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               );

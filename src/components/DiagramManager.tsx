@@ -18,6 +18,10 @@ import {
   type DiagramConfig,
   type DiagramPlacement,
 } from "@/lib/types";
+import {
+  resizeImageFile,
+  type ImageResizePreset,
+} from "@/lib/imageResize";
 
 interface DiagramManagerProps {
   diagrams: DiagramConfig[];
@@ -26,9 +30,13 @@ interface DiagramManagerProps {
   onInsertPlaceholder?: (key: string) => void;
 }
 
-export async function uploadImageFile(file: File): Promise<string> {
+export async function uploadImageFile(
+  file: File,
+  maxWidthPx: ImageResizePreset = 1200
+): Promise<string> {
+  const { file: preparedFile } = await resizeImageFile(file, maxWidthPx);
   const formData = new FormData();
-  formData.append("file", file);
+  formData.append("file", preparedFile);
   const res = await fetch("/api/upload", {
     method: "POST",
     body: formData,
@@ -84,6 +92,8 @@ export function DiagramManager({
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resizePreset, setResizePreset] = useState<ImageResizePreset>(1200);
+  const [resizeNote, setResizeNote] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const maxWidthMm = 186;
@@ -98,17 +108,37 @@ export function DiagramManager({
     }
 
     setError(null);
+    setResizeNote(null);
     setUploading(true);
     try {
       const uploaded: DiagramConfig[] = [];
       let nextIdx = diagrams.length + 1;
+      const notes: string[] = [];
       for (const file of fileArr) {
-        const url = await uploadImageFile(file);
-        uploaded.push(createDefaultDiagram(url, nextIdx, isMcq));
+        const result = await resizeImageFile(file, resizePreset);
+        if (result.resized) {
+          notes.push(`${result.originalKb} KB to ${result.finalKb} KB`);
+        }
+        const formData = new FormData();
+        formData.append("file", result.file);
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(
+            data.error || "Upload failed. Check the file format and try again."
+          );
+        }
+        uploaded.push(createDefaultDiagram(data.url as string, nextIdx, isMcq));
         nextIdx += 1;
       }
       const nextList = [...diagrams, ...uploaded];
       onChange(nextList);
+      if (notes.length > 0) {
+        setResizeNote(`Optimized image (${notes.join(", ")})`);
+      }
       if (uploaded[0]) setExpandedId(uploaded[0].id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Image upload failed.");
@@ -185,21 +215,36 @@ export function DiagramManager({
                 </kbd>
               </div>
               <div className="text-xs text-muted">
-                Saved locally in{" "}
-                <span className="font-mono">/public/uploads/diagrams/</span>
+                Large screenshots are resized automatically for crisp A4 print
               </div>
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-            className="btn-secondary shrink-0"
-          >
-            <Upload className="h-4 w-4" />
-            {uploading ? "Uploading…" : "Browse file"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <select
+              aria-label="Resize image on upload"
+              value={resizePreset}
+              onChange={(e) =>
+                setResizePreset(Number(e.target.value) as ImageResizePreset)
+              }
+              className="field-input w-auto min-h-8 py-1 text-xs"
+            >
+              <option value={1200}>Resize: 1200 px (Auto)</option>
+              <option value={800}>Resize: 800 px (Compact)</option>
+              <option value={1600}>Resize: 1600 px (High)</option>
+              <option value={0}>Resize: Original size</option>
+            </select>
+
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="btn-secondary shrink-0"
+            >
+              <Upload className="h-4 w-4" />
+              {uploading ? "Uploading…" : "Browse file"}
+            </button>
+          </div>
           <input
             ref={fileInputRef}
             type="file"
@@ -215,6 +260,20 @@ export function DiagramManager({
           />
         </div>
       </div>
+
+      {resizeNote && (
+        <div
+          role="status"
+          className="rounded border px-3 py-1.5 text-xs tabular-nums"
+          style={{
+            borderColor: "var(--color-rule)",
+            backgroundColor: "var(--color-paper)",
+            color: "var(--color-ink-2)",
+          }}
+        >
+          {resizeNote}
+        </div>
+      )}
 
       {error && (
         <div
@@ -470,6 +529,24 @@ export function DiagramManager({
                             }
                             className="field-input w-16 font-mono text-xs text-right min-h-8 py-1"
                           />
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                          {[45, 75, 110, 150].map((presetMm) => (
+                            <button
+                              key={presetMm}
+                              type="button"
+                              onClick={() =>
+                                updateDiagram(diag.id, { widthMm: presetMm })
+                              }
+                              className={`rounded border px-1.5 py-0.5 text-[11px] tabular-nums transition-colors duration-150 ${
+                                diag.widthMm === presetMm
+                                  ? "border-ink bg-ink text-surface"
+                                  : "border-rule bg-paper text-ink-2 hover:border-ink-2"
+                              }`}
+                            >
+                              {presetMm}mm
+                            </button>
+                          ))}
                         </div>
                       </div>
 
