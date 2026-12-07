@@ -1,8 +1,8 @@
 const CREATE_DIAGRAM_TABLE_SQL =
   'CREATE TABLE IF NOT EXISTS "DiagramAsset" ("filename" TEXT NOT NULL, "chunkIndex" INTEGER NOT NULL, "contentType" TEXT NOT NULL, "dataBase64" TEXT NOT NULL, "createdAt" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY ("filename", "chunkIndex"))';
 
-// Keep each D1 bound parameter well under Cloudflare D1's 1 MB row/statement limit
-const BASE64_CHUNK_SIZE = 450_000;
+// Keep each D1 bound parameter small so multi-megabyte diagrams never hit D1 row or batch payload limits
+const BASE64_CHUNK_SIZE = 200_000;
 
 export async function saveDiagramToD1(
   db: D1DatabaseLike,
@@ -13,35 +13,27 @@ export async function saveDiagramToD1(
   await db.prepare(CREATE_DIAGRAM_TABLE_SQL).run();
 
   const base64 = Buffer.from(bytes).toString("base64");
-  const statements: D1PreparedStatementLike[] = [];
 
   if (base64.length === 0) {
-    statements.push(
-      db
-        .prepare(
-          'INSERT OR REPLACE INTO "DiagramAsset" ("filename", "chunkIndex", "contentType", "dataBase64") VALUES (?, ?, ?, ?)'
-        )
-        .bind(filename, 0, contentType, "")
-    );
-  } else {
-    let chunkIndex = 0;
-    for (let offset = 0; offset < base64.length; offset += BASE64_CHUNK_SIZE) {
-      const chunk = base64.slice(offset, offset + BASE64_CHUNK_SIZE);
-      statements.push(
-        db
-          .prepare(
-            'INSERT OR REPLACE INTO "DiagramAsset" ("filename", "chunkIndex", "contentType", "dataBase64") VALUES (?, ?, ?, ?)'
-          )
-          .bind(filename, chunkIndex, contentType, chunk)
-      );
-      chunkIndex += 1;
-    }
+    await db
+      .prepare(
+        'INSERT OR REPLACE INTO "DiagramAsset" ("filename", "chunkIndex", "contentType", "dataBase64") VALUES (?, ?, ?, ?)'
+      )
+      .bind(filename, 0, contentType, "")
+      .run();
+    return;
   }
 
-  if (statements.length === 1) {
-    await statements[0].run();
-  } else {
-    await db.batch(statements);
+  let chunkIndex = 0;
+  for (let offset = 0; offset < base64.length; offset += BASE64_CHUNK_SIZE) {
+    const chunk = base64.slice(offset, offset + BASE64_CHUNK_SIZE);
+    await db
+      .prepare(
+        'INSERT OR REPLACE INTO "DiagramAsset" ("filename", "chunkIndex", "contentType", "dataBase64") VALUES (?, ?, ?, ?)'
+      )
+      .bind(filename, chunkIndex, contentType, chunk)
+      .run();
+    chunkIndex += 1;
   }
 }
 
