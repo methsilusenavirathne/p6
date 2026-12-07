@@ -4,6 +4,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { getUploadDir } from "@/lib/uploads";
+import { saveDiagramToD1 } from "@/lib/diagramStorage";
 
 const UPLOAD_DIR = getUploadDir();
 
@@ -66,24 +67,34 @@ export async function POST(request: NextRequest) {
     const bytes = await file.arrayBuffer();
     const contentType = EXT_TO_MIME[ext] || "application/octet-stream";
 
-    // Use Cloudflare R2 bucket when bound on Cloudflare Workers
+    // Check Cloudflare bindings (R2 bucket first, then D1 database fallback)
+    let cfEnv: CloudflareEnv | undefined;
     try {
       const ctx = await getCloudflareContext({ async: true });
-      const env = ctx?.env as CloudflareEnv | undefined;
-      if (env?.DIAGRAMS_BUCKET) {
-        await env.DIAGRAMS_BUCKET.put(filename, bytes, {
-          httpMetadata: {
-            contentType,
-            cacheControl: "public, max-age=31536000, immutable",
-          },
-        });
-        return NextResponse.json({
-          url: `/uploads/diagrams/${filename}`,
-          filename,
-        });
-      }
+      cfEnv = ctx?.env as CloudflareEnv | undefined;
     } catch {
-      // Fall through to local filesystem storage
+      cfEnv = undefined;
+    }
+
+    if (cfEnv?.DIAGRAMS_BUCKET) {
+      await cfEnv.DIAGRAMS_BUCKET.put(filename, bytes, {
+        httpMetadata: {
+          contentType,
+          cacheControl: "public, max-age=31536000, immutable",
+        },
+      });
+      return NextResponse.json({
+        url: `/api/diagrams/${filename}`,
+        filename,
+      });
+    }
+
+    if (cfEnv?.DB) {
+      await saveDiagramToD1(cfEnv.DB, filename, contentType, bytes);
+      return NextResponse.json({
+        url: `/api/diagrams/${filename}`,
+        filename,
+      });
     }
 
     await mkdir(UPLOAD_DIR, { recursive: true });
@@ -91,7 +102,7 @@ export async function POST(request: NextRequest) {
     await writeFile(fullPath, Buffer.from(bytes));
 
     return NextResponse.json({
-      url: `/uploads/diagrams/${filename}`,
+      url: `/api/diagrams/${filename}`,
       filename,
     });
   } catch (error) {

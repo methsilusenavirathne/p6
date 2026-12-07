@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { getUploadDir } from "@/lib/uploads";
+import { readDiagramFromD1 } from "@/lib/diagramStorage";
 
 const UPLOAD_DIR = getUploadDir();
 
@@ -29,18 +30,18 @@ export async function GET(
     const ext = path.extname(safeName).toLowerCase();
     const fallbackMime = EXT_TO_MIME[ext] || "application/octet-stream";
 
-    // Serve from Cloudflare R2 when bound on Cloudflare Workers
+    // Serve from Cloudflare R2 or D1 when bound on Cloudflare Workers
+    let cfEnv: CloudflareEnv | undefined;
     try {
       const ctx = await getCloudflareContext({ async: true });
-      const env = ctx?.env as CloudflareEnv | undefined;
-      if (env?.DIAGRAMS_BUCKET) {
-        const obj = await env.DIAGRAMS_BUCKET.get(safeName);
-        if (!obj) {
-          return NextResponse.json(
-            { error: "Diagram not found" },
-            { status: 404 }
-          );
-        }
+      cfEnv = ctx?.env as CloudflareEnv | undefined;
+    } catch {
+      cfEnv = undefined;
+    }
+
+    if (cfEnv?.DIAGRAMS_BUCKET) {
+      const obj = await cfEnv.DIAGRAMS_BUCKET.get(safeName);
+      if (obj) {
         const data = await obj.arrayBuffer();
         return new NextResponse(data, {
           status: 200,
@@ -50,8 +51,21 @@ export async function GET(
           },
         });
       }
-    } catch {
-      // Fall through to local filesystem
+    }
+
+    if (cfEnv?.DB) {
+      const stored = await readDiagramFromD1(cfEnv.DB, safeName);
+      if (stored) {
+        const body = new Uint8Array(stored.data).buffer;
+        return new NextResponse(body, {
+          status: 200,
+          headers: {
+            "Content-Type": stored.contentType || fallbackMime,
+            "Cache-Control": "public, max-age=31536000, immutable",
+          },
+        });
+      }
+      return NextResponse.json({ error: "Diagram not found" }, { status: 404 });
     }
 
     const fullPath = path.join(UPLOAD_DIR, safeName);
