@@ -20,6 +20,7 @@ import {
 import {
   createDefaultDiagram,
   type DiagramConfig,
+  type DiagramTarget,
   type Difficulty,
   type QuestionType,
 } from "@/lib/types";
@@ -77,7 +78,11 @@ export default function QuickImportPage() {
     setDrafts((prev) => prev.filter((d) => d.localId !== localId));
   };
 
-  const attachImagesToDraft = async (localId: string, files: File[]) => {
+  const attachImagesToDraft = async (
+    localId: string,
+    files: File[],
+    diagramTarget: DiagramTarget = "QUESTION"
+  ) => {
     const images = files.filter((f) => f.type.startsWith("image/"));
     if (images.length === 0) return;
 
@@ -86,11 +91,14 @@ export default function QuickImportPage() {
     try {
       const target = drafts.find((d) => d.localId === localId);
       const isMcq = target?.type === "MCQ";
-      let nextIdx = (target?.diagrams.length ?? 0) + 1;
+      const existingForTarget = (target?.diagrams ?? []).filter(
+        (d) => (d.target ?? "QUESTION") === diagramTarget
+      );
+      let nextIdx = existingForTarget.length + 1;
       const added: DiagramConfig[] = [];
       for (const f of images) {
         const url = await uploadImageFile(f);
-        added.push(createDefaultDiagram(url, nextIdx, isMcq));
+        added.push(createDefaultDiagram(url, nextIdx, isMcq, diagramTarget));
         nextIdx += 1;
       }
       updateDraft(localId, (d) => ({
@@ -541,6 +549,27 @@ export default function QuickImportPage() {
                           <MathText text={card.explanation} inline />
                         </div>
                       )}
+                      {card.diagrams.some((d) => d.target === "EXPLANATION") && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {card.diagrams
+                            .filter((d) => d.target === "EXPLANATION")
+                            .map((d) => (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                key={d.id}
+                                src={d.url}
+                                alt="Answer key diagram"
+                                style={{
+                                  width: `${Math.min(d.widthMm, 82)}mm`,
+                                  maxWidth: "100%",
+                                  height: "auto",
+                                  mixBlendMode: "multiply",
+                                }}
+                                className="rounded-sm border border-rule bg-white p-0.5"
+                              />
+                            ))}
+                        </div>
+                      )}
                     </div>
 
                     {/* Ctrl+V Diagram Zone */}
@@ -595,7 +624,7 @@ export default function QuickImportPage() {
                         )}
                         <label className="btn-secondary min-h-7 py-1 px-2 text-xs cursor-pointer">
                           <ImagePlus className="h-3.5 w-3.5" />
-                          Attach
+                          Question
                           <input
                             type="file"
                             accept="image/*"
@@ -605,7 +634,28 @@ export default function QuickImportPage() {
                               if (e.target.files?.length) {
                                 attachImagesToDraft(
                                   card.localId,
-                                  Array.from(e.target.files)
+                                  Array.from(e.target.files),
+                                  "QUESTION"
+                                );
+                                e.target.value = "";
+                              }
+                            }}
+                          />
+                        </label>
+                        <label className="btn-secondary min-h-7 py-1 px-2 text-xs cursor-pointer">
+                          <ImagePlus className="h-3.5 w-3.5" />
+                          Answer key
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            className="hidden"
+                            onChange={(e) => {
+                              if (e.target.files?.length) {
+                                attachImagesToDraft(
+                                  card.localId,
+                                  Array.from(e.target.files),
+                                  "EXPLANATION"
                                 );
                                 e.target.value = "";
                               }
@@ -618,61 +668,71 @@ export default function QuickImportPage() {
                     {/* Inline Diagram Resize Controls */}
                     {card.diagrams.length > 0 && (
                       <div className="space-y-2 rounded border border-rule bg-paper px-3 py-2 text-xs">
-                        {card.diagrams.map((diag, dIdx) => (
-                          <div
-                            key={diag.id}
-                            className="flex flex-wrap items-center gap-2"
-                          >
-                            <span className="font-medium text-ink shrink-0 tabular-nums">
-                              Diagram {dIdx + 1} width:
-                            </span>
-                            <input
-                              type="range"
-                              min={15}
-                              max={180}
-                              value={Math.min(diag.widthMm, 180)}
-                              onChange={(e) =>
-                                updateDraft(card.localId, (d) => ({
-                                  ...d,
-                                  diagrams: d.diagrams.map((item) =>
-                                    item.id === diag.id
-                                      ? { ...item, widthMm: Number(e.target.value) }
-                                      : item
-                                  ),
-                                }))
-                              }
-                              className="flex-1 min-w-[90px] accent-[var(--color-accent)]"
-                            />
-                            <span className="text-muted tabular-nums w-12 text-right">
-                              {diag.widthMm} mm
-                            </span>
-                            <div className="flex items-center gap-1">
-                              {[45, 75, 110, 150].map((presetMm) => (
-                                <button
-                                  key={presetMm}
-                                  type="button"
-                                  onClick={() =>
-                                    updateDraft(card.localId, (d) => ({
-                                      ...d,
-                                      diagrams: d.diagrams.map((item) =>
-                                        item.id === diag.id
-                                          ? { ...item, widthMm: presetMm }
-                                          : item
-                                      ),
-                                    }))
-                                  }
-                                  className={`rounded border px-1.5 py-0.5 font-mono text-[11px] tabular-nums transition-colors duration-150 ${
-                                    diag.widthMm === presetMm
-                                      ? "border-ink bg-ink text-surface"
-                                      : "border-rule bg-surface text-ink-2 hover:border-ink-2"
-                                  }`}
-                                >
-                                  {presetMm}
-                                </button>
-                              ))}
+                        {card.diagrams.map((diag, dIdx) => {
+                          const isExpDiag = diag.target === "EXPLANATION";
+                          const maxMm = isExpDiag ? 82 : 180;
+                          const presets = isExpDiag
+                            ? [35, 55, 70, 82]
+                            : [45, 75, 110, 150];
+                          return (
+                            <div
+                              key={diag.id}
+                              className="flex flex-wrap items-center gap-2"
+                            >
+                              <span className="font-medium text-ink shrink-0 tabular-nums">
+                                {isExpDiag ? "Answer" : "Question"} #{dIdx + 1}:
+                              </span>
+                              <input
+                                type="range"
+                                min={15}
+                                max={maxMm}
+                                value={Math.min(diag.widthMm, maxMm)}
+                                onChange={(e) =>
+                                  updateDraft(card.localId, (d) => ({
+                                    ...d,
+                                    diagrams: d.diagrams.map((item) =>
+                                      item.id === diag.id
+                                        ? {
+                                            ...item,
+                                            widthMm: Number(e.target.value),
+                                          }
+                                        : item
+                                    ),
+                                  }))
+                                }
+                                className="flex-1 min-w-[90px] accent-[var(--color-accent)]"
+                              />
+                              <span className="text-muted tabular-nums w-12 text-right">
+                                {diag.widthMm} mm
+                              </span>
+                              <div className="flex items-center gap-1">
+                                {presets.map((presetMm) => (
+                                  <button
+                                    key={presetMm}
+                                    type="button"
+                                    onClick={() =>
+                                      updateDraft(card.localId, (d) => ({
+                                        ...d,
+                                        diagrams: d.diagrams.map((item) =>
+                                          item.id === diag.id
+                                            ? { ...item, widthMm: presetMm }
+                                            : item
+                                        ),
+                                      }))
+                                    }
+                                    className={`rounded border px-1.5 py-0.5 text-[11px] tabular-nums transition-colors duration-150 ${
+                                      diag.widthMm === presetMm
+                                        ? "border-ink bg-ink text-surface"
+                                        : "border-rule bg-surface text-ink-2 hover:border-ink-2"
+                                    }`}
+                                  >
+                                    {presetMm}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>

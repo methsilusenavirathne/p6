@@ -17,6 +17,7 @@ import {
   type DiagramAlignment,
   type DiagramConfig,
   type DiagramPlacement,
+  type DiagramTarget,
 } from "@/lib/types";
 import {
   resizeImageFile,
@@ -27,6 +28,8 @@ interface DiagramManagerProps {
   diagrams: DiagramConfig[];
   onChange: (next: DiagramConfig[]) => void;
   isMcq: boolean;
+  target?: DiagramTarget;
+  maxWidthOverrideMm?: number;
   onInsertPlaceholder?: (key: string) => void;
 }
 
@@ -86,6 +89,8 @@ export function DiagramManager({
   diagrams,
   onChange,
   isMcq,
+  target = "QUESTION",
+  maxWidthOverrideMm,
   onInsertPlaceholder,
 }: DiagramManagerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -96,7 +101,9 @@ export function DiagramManager({
   const [resizeNote, setResizeNote] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const maxWidthMm = 186;
+  const isExplanation = target === "EXPLANATION";
+  const maxWidthMm = maxWidthOverrideMm ?? (isExplanation ? 82 : 186);
+  const widthPresets = isExplanation ? [35, 55, 70, 82] : [45, 75, 110, 150];
 
   const handleFiles = async (files: FileList | File[]) => {
     const fileArr = Array.from(files).filter((f) =>
@@ -131,7 +138,9 @@ export function DiagramManager({
             data.error || "Upload failed. Check the file format and try again."
           );
         }
-        uploaded.push(createDefaultDiagram(data.url as string, nextIdx, isMcq));
+        uploaded.push(
+          createDefaultDiagram(data.url as string, nextIdx, isMcq, target)
+        );
         nextIdx += 1;
       }
       const nextList = [...diagrams, ...uploaded];
@@ -520,7 +529,7 @@ export function DiagramManager({
                           <input
                             type="number"
                             min={10}
-                            max={186}
+                            max={maxWidthMm}
                             value={diag.widthMm}
                             onChange={(e) =>
                               updateDiagram(diag.id, {
@@ -531,7 +540,7 @@ export function DiagramManager({
                           />
                         </div>
                         <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                          {[45, 75, 110, 150].map((presetMm) => (
+                          {widthPresets.map((presetMm) => (
                             <button
                               key={presetMm}
                               type="button"

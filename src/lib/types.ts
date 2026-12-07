@@ -8,6 +8,7 @@ export type DiagramPlacement =
   | "INLINE_PLACEHOLDER"
   | "FREE_BOX";
 export type DiagramAlignment = "left" | "center" | "right";
+export type DiagramTarget = "QUESTION" | "EXPLANATION";
 export type SpacingPreset = "compact" | "normal" | "airy";
 export type FontFamilyChoice = "abhaya" | "noto";
 export type OptionColumnLayout = 1 | 2 | 3 | 5;
@@ -22,6 +23,7 @@ export interface McqOption {
 export interface DiagramConfig {
   id: string;
   url: string;
+  target?: DiagramTarget;
   placement: DiagramPlacement;
   placeholderKey?: string; // e.g., "IMG_1"
   alignment: DiagramAlignment;
@@ -142,15 +144,18 @@ export const DEFAULT_LAYOUT_CONFIG = (): PaperLayoutConfig => ({
 export function createDefaultDiagram(
   url: string,
   index = 1,
-  isMcq = true
+  isMcq = true,
+  target: DiagramTarget = "QUESTION"
 ): DiagramConfig {
+  const isExplanation = target === "EXPLANATION";
   return {
     id: `diag_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     url,
+    target,
     placement: "BELOW_TEXT",
-    placeholderKey: `IMG_${index}`,
+    placeholderKey: isExplanation ? `EXP_IMG_${index}` : `IMG_${index}`,
     alignment: "center",
-    widthMm: isMcq ? 70 : 85,
+    widthMm: isExplanation ? 65 : isMcq ? 70 : 85,
     splitRatioPercent: 62,
     marginTopMm: 2,
     marginBottomMm: 2,
@@ -205,6 +210,7 @@ export function normalizeDiagrams(raw: unknown): DiagramConfig[] {
     return {
       id: typeof obj.id === "string" ? obj.id : `diag_${idx + 1}`,
       url: typeof obj.url === "string" ? obj.url : "",
+      target: obj.target === "EXPLANATION" ? "EXPLANATION" : "QUESTION",
       placement:
         obj.placement === "BELOW_TEXT" ||
         obj.placement === "SIDE_BY_SIDE" ||

@@ -38,6 +38,7 @@ const LATEX_SNIPPETS = [
 export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
   const router = useRouter();
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const explanationRef = useRef<HTMLTextAreaElement>(null);
 
   const [type, setType] = useState<QuestionType>(
     initialQuestion?.type ?? "MCQ"
@@ -85,6 +86,47 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
   const deferredDiagrams = useDeferredValue(diagrams);
   const deferredAnswer = useDeferredValue(answerKey);
   const deferredExplanation = useDeferredValue(explanation);
+
+  const questionDiagrams = useMemo(
+    () => diagrams.filter((d) => d.target !== "EXPLANATION"),
+    [diagrams]
+  );
+  const explanationDiagrams = useMemo(
+    () => diagrams.filter((d) => d.target === "EXPLANATION"),
+    [diagrams]
+  );
+
+  const setQuestionDiagrams = (next: DiagramConfig[]) => {
+    setDiagrams((prev) => [
+      ...next.map((d) => ({ ...d, target: "QUESTION" as const })),
+      ...prev.filter((d) => d.target === "EXPLANATION"),
+    ]);
+  };
+
+  const setExplanationDiagrams = (next: DiagramConfig[]) => {
+    setDiagrams((prev) => [
+      ...prev.filter((d) => d.target !== "EXPLANATION"),
+      ...next.map((d) => ({ ...d, target: "EXPLANATION" as const })),
+    ]);
+  };
+
+  const insertIntoExplanation = (snippet: string) => {
+    const el = explanationRef.current;
+    if (!el) {
+      setExplanation((prev) => prev + snippet);
+      return;
+    }
+    const start = el.selectionStart ?? explanation.length;
+    const end = el.selectionEnd ?? explanation.length;
+    const next =
+      explanation.slice(0, start) + snippet + explanation.slice(end);
+    setExplanation(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + snippet.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
 
   const previewQuestion = useMemo(
     () => ({
@@ -545,6 +587,7 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
             </label>
             <textarea
               id="q-exp"
+              ref={explanationRef}
               rows={3}
               value={explanation}
               onChange={(e) => setExplanation(e.target.value)}
@@ -553,15 +596,37 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
             />
           </div>
 
-          {/* Anti-Word Diagram Placement Manager */}
+          {/* Answer Key / Explanation Diagrams */}
+          <div className="pt-4 border-t border-rule space-y-2.5">
+            <div>
+              <h2 className="text-sm font-semibold text-ink">
+                Answer key and explanation diagrams
+              </h2>
+              <p className="text-xs text-muted">
+                Shown only in the Marking Scheme / Answer Key (not on the
+                student question paper).
+              </p>
+            </div>
+            <DiagramManager
+              diagrams={explanationDiagrams}
+              onChange={setExplanationDiagrams}
+              isMcq={isMcq}
+              target="EXPLANATION"
+              maxWidthOverrideMm={82}
+              onInsertPlaceholder={(key) => insertIntoExplanation(`\n[${key}]\n`)}
+            />
+          </div>
+
+          {/* Anti-Word Diagram Placement Manager (Question Paper) */}
           <div className="pt-4 border-t border-rule space-y-2.5">
             <h2 className="text-sm font-semibold text-ink">
-              Diagrams and placement
+              Question paper diagrams and placement
             </h2>
             <DiagramManager
-              diagrams={diagrams}
-              onChange={setDiagrams}
+              diagrams={questionDiagrams}
+              onChange={setQuestionDiagrams}
               isMcq={isMcq}
+              target="QUESTION"
               onInsertPlaceholder={(key) => insertIntoBody(`\n[${key}]\n`)}
             />
           </div>
@@ -686,7 +751,9 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
           </ScaledPaperViewport>
 
           {/* Live Answer Key and Explanation Preview */}
-          {(deferredAnswer.trim() || deferredExplanation.trim()) && (
+          {(deferredAnswer.trim() ||
+            deferredExplanation.trim() ||
+            explanationDiagrams.length > 0) && (
             <div className="panel p-4 space-y-2 text-sm">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-muted">
@@ -721,12 +788,47 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
                   )}
                 </div>
               )}
-              {deferredExplanation.trim() && (
-                <div className="pt-2 border-t border-rule text-ink-2 font-sinhala">
-                  <div className="font-sans text-xs font-medium text-muted mb-1">
+              {(deferredExplanation.trim() ||
+                explanationDiagrams.length > 0) && (
+                <div className="pt-2 border-t border-rule text-ink-2 font-sinhala space-y-2">
+                  <div className="font-sans text-xs font-medium text-muted">
                     Explanation
                   </div>
-                  <MathText text={deferredExplanation} />
+                  {deferredExplanation.trim() && (
+                    <MathText text={deferredExplanation} />
+                  )}
+                  {explanationDiagrams.length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      {explanationDiagrams.map((d) => (
+                        <div
+                          key={d.id}
+                          style={{
+                            display: "flex",
+                            justifyContent:
+                              d.alignment === "left"
+                                ? "flex-start"
+                                : d.alignment === "right"
+                                  ? "flex-end"
+                                  : "center",
+                          }}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={d.url}
+                            alt={d.placeholderKey || "Explanation diagram"}
+                            style={{
+                              width: `${Math.min(d.widthMm, 82)}mm`,
+                              maxWidth: "100%",
+                              height: "auto",
+                              mixBlendMode: d.multiplyBlend
+                                ? "multiply"
+                                : "normal",
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

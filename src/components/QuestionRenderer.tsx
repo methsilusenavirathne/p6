@@ -145,7 +145,9 @@ export const QuestionRenderer = memo(function QuestionRenderer({
   showEditorGuides = false,
   className = "",
 }: QuestionRendererProps) {
-  const diagrams = question.diagrams || [];
+  const diagrams = (question.diagrams || []).filter(
+    (d) => d.target !== "EXPLANATION"
+  );
 
   const sideDiagrams = diagrams.filter((d) => d.placement === "SIDE_BY_SIDE");
   const belowDiagrams = diagrams.filter((d) => d.placement === "BELOW_TEXT");
