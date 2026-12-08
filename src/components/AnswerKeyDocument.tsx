@@ -18,15 +18,22 @@ import {
   buildAnswerKeySegments,
   type AnswerKeySegment,
 } from "./AnswerKeyItemRenderer";
+import { MathText } from "./MathText";
 
 interface AnswerKeyDocumentProps {
   paper: PaperDTO;
 }
 
 interface MarkingPage {
-  isFirstPage: boolean;
+  isFirstExplanationPage: boolean;
   left: number[];
   right: number[];
+}
+
+interface AnswerSummaryRow {
+  questionNumber: number;
+  type: PaperDTO["questions"][number]["question"]["type"];
+  effectiveAnswer: string;
 }
 
 const MARKING_BODY_HEIGHT_MM = 258; // 297 - 13 outer - 6 pageNum - 6 footer - 8 body pad - 6 safety
@@ -34,53 +41,214 @@ const MARKING_COL_WIDTH_MM = 87; // (190 frame - 9 pad - 6 gutter) / 2
 const SAME_QUESTION_GAP_MM = 1.2;
 const NEW_QUESTION_GAP_MM = 4.2;
 
-function MarkingHeader({ paper }: { paper: PaperDTO }) {
+function CoverAnswerTablePage({
+  paper,
+  rows,
+  fontClass,
+  fontSizePt,
+}: {
+  paper: PaperDTO;
+  rows: AnswerSummaryRow[];
+  fontClass: string;
+  fontSizePt: number;
+}) {
   const { headerConfig, paperType } = paper;
+  const isAllMcq = rows.length > 0 && rows.every((r) => r.type === "MCQ");
+
   const headingSinhala =
     paperType === "MCQ"
       ? "බහුවරණ උත්තර පත්‍රය"
       : "පිළිතුරු පත්‍රය සහ විවරණය";
   const headingEnglish =
-    paperType === "MCQ" ? "MCQ Answer Sheet" : "Marking Scheme";
+    paperType === "MCQ" ? "MCQ Answer Key" : "Marking Scheme";
+
+  // Pick balanced column groups for the front-page summary table:
+  // MCQs scale cleanly up to 50 questions (5 groups of 10); essays use 1 wide table.
+  const groupCount = !isAllMcq
+    ? 1
+    : rows.length <= 10
+      ? 1
+      : rows.length <= 20
+        ? 2
+        : rows.length <= 30
+          ? 3
+          : rows.length <= 40
+            ? 4
+            : 5;
+
+  const rowsPerGroup = Math.max(1, Math.ceil(rows.length / groupCount));
+  const groups: AnswerSummaryRow[][] = [];
+  for (let g = 0; g < groupCount; g++) {
+    const slice = rows.slice(g * rowsPerGroup, (g + 1) * rowsPerGroup);
+    if (slice.length > 0) groups.push(slice);
+  }
 
   return (
-    <div className="text-black shrink-0">
-      <div className="px-[4mm] pt-[2.5mm] pb-[2mm] text-center space-y-[1mm]">
-        {(headerConfig.teacherName || headerConfig.instituteName) && (
-          <div className="flex items-baseline justify-between text-[0.84em] font-semibold border-b border-black/30 pb-[1mm]">
-            <span>{headerConfig.teacherName || headerConfig.instituteName}</span>
+    <section
+      data-pdf-page="true"
+      data-page-number={1}
+      className={`exam-paper-surface a4-marking-sheet ${fontClass}`}
+      style={{ fontSize: `${fontSizePt}pt` }}
+    >
+      <div className="a4-marking-page-num tabular-nums">1</div>
+
+      <div className="a4-marking-frame">
+        {/* Front Page Header */}
+        <div className="text-black shrink-0">
+          <div className="px-[6mm] pt-[6mm] pb-[4mm] text-center space-y-[2mm]">
+            {(headerConfig.teacherName || headerConfig.batch) && (
+              <div className="flex items-baseline justify-between text-[0.92em] font-semibold border-b border-black/30 pb-[1.5mm]">
+                <span>
+                  {headerConfig.teacherName || headerConfig.instituteName}
+                </span>
+                <span className="tabular-nums">
+                  {headerConfig.batch ? `${headerConfig.batch} A/L` : ""}
+                </span>
+              </div>
+            )}
+
+            <div className="pt-[2mm] space-y-[1.2mm]">
+              {headerConfig.instituteName && (
+                <div className="text-[1.45em] font-bold leading-tight">
+                  {headerConfig.instituteName}
+                </div>
+              )}
+              <div className="text-[1.2em] font-bold leading-tight">
+                {paper.title || headerConfig.subtitle}
+              </div>
+              {headerConfig.subtitle &&
+                headerConfig.subtitle !== paper.title && (
+                  <div className="text-[1.02em] font-semibold text-black/80 leading-tight">
+                    {headerConfig.subtitle}
+                  </div>
+                )}
+            </div>
+
+            <div className="pt-[2mm]">
+              <div className="a4-marking-pill px-[8mm] py-[2mm]">
+                <div className="text-[1.15em]">{headingSinhala}</div>
+                <div className="text-[0.92em] italic font-semibold">
+                  {headingEnglish}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="a4-marking-bar">
+            <span>{headerConfig.paperNumber || paper.title}</span>
             <span>
-              {headerConfig.batch ? `${headerConfig.batch} A/L` : ""}
+              {headerConfig.batch
+                ? `${headerConfig.batch} A/L`
+                : "ANSWER KEY"}
+            </span>
+            <span>
+              {headerConfig.date || `${rows.length} Questions`}
             </span>
           </div>
-        )}
-
-        <div className="pt-[0.5mm]">
-          {headerConfig.instituteName && (
-            <div className="text-[1.15em] font-bold leading-tight">
-              {headerConfig.instituteName}
-            </div>
-          )}
-          <div className="text-[0.98em] font-semibold leading-tight mt-[0.5mm]">
-            {headerConfig.subtitle || paper.title}
-          </div>
         </div>
 
-        <div className="pt-[1mm]">
-          <div className="a4-marking-pill">
-            <div className="text-[1.08em]">{headingSinhala}</div>
-            <div className="text-[0.9em] italic font-semibold">
-              {headingEnglish}
+        {/* Front Page Quick Answer Table */}
+        <div className="flex-1 px-[6mm] py-[5mm] flex flex-col justify-between min-h-0">
+          <div className="space-y-[3mm]">
+            <div className="text-center font-bold text-[1.05em] tracking-wide border-b border-black/25 pb-[1.5mm]">
+              පිළිතුරු වගුව | Quick Answer Summary
             </div>
+
+            {rows.length === 0 ? (
+              <div className="py-16 text-center text-sm text-slate-400">
+                No questions in this paper yet.
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: `repeat(${groups.length}, minmax(0, 1fr))`,
+                  gap: groups.length >= 4 ? "2.5mm" : "4mm",
+                  alignItems: "start",
+                  maxWidth: groups.length === 1 && isAllMcq ? "95mm" : "100%",
+                  margin: groups.length === 1 && isAllMcq ? "0 auto" : undefined,
+                  width: "100%",
+                }}
+              >
+                {groups.map((group, gIdx) => (
+                  <table
+                    key={`ans-grp-${gIdx}`}
+                    className="w-full border-collapse text-black"
+                    style={{
+                      fontSize:
+                        groups.length >= 5 ? "0.9em" : "0.98em",
+                    }}
+                  >
+                    <thead>
+                      <tr className="bg-black/10">
+                        <th
+                          className="border border-black px-[2mm] py-[1.4mm] text-center font-bold"
+                          style={{ width: isAllMcq ? "45%" : "18%" }}
+                        >
+                          අංකය
+                        </th>
+                        <th className="border border-black px-[2mm] py-[1.4mm] text-center font-bold">
+                          පිළිතුර
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {group.map((row) => (
+                        <tr key={`ans-row-${row.questionNumber}`}>
+                          <td className="border border-black px-[2mm] py-[1.4mm] text-center font-bold tabular-nums">
+                            {String(row.questionNumber).padStart(2, "0")}
+                          </td>
+                          <td
+                            className={`border border-black px-[2.5mm] py-[1.4mm] ${
+                              row.type === "MCQ"
+                                ? "text-center font-bold tabular-nums"
+                                : "text-left"
+                            }`}
+                          >
+                            {row.type === "MCQ" ? (
+                              `(${row.effectiveAnswer})`
+                            ) : (
+                              <span className="line-clamp-2">
+                                <MathText text={row.effectiveAnswer} inline />
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="pt-[3mm] border-t border-black/25 flex items-center justify-between text-[0.88em] text-black/80">
+            <span>
+              මුළු ප්‍රශ්න ගණන: <strong>{rows.length}</strong>
+            </span>
+            <span>විස්තරාත්මක විවරණය 2 වන පිටුවේ සිට (Explanations from Page 2)</span>
           </div>
         </div>
       </div>
 
-      <div className="a4-marking-bar">
-        <span>{headerConfig.paperNumber || paper.title}</span>
-        <span>MARKING SCHEME</span>
-        <span>{headerConfig.date || headerConfig.batch}</span>
+      <div className="a4-marking-footer">
+        <span>
+          {[headerConfig.teacherName, headerConfig.instituteName]
+            .filter(Boolean)
+            .join(" | ")}
+        </span>
       </div>
+    </section>
+  );
+}
+
+function ExplanationTopBar({ paper }: { paper: PaperDTO }) {
+  const { headerConfig } = paper;
+  return (
+    <div className="a4-marking-bar shrink-0">
+      <span>{headerConfig.paperNumber || paper.title}</span>
+      <span>විස්තරාත්මක විවරණය (DETAILED EXPLANATIONS)</span>
+      <span>{headerConfig.batch ? `${headerConfig.batch} A/L` : headerConfig.date}</span>
     </div>
   );
 }
@@ -94,6 +262,20 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
       : "paper-font-abhaya";
 
   const fontSizePt = Math.min(paper.layoutConfig.fontSizePt, 10);
+
+  const summaryRows: AnswerSummaryRow[] = useMemo(
+    () =>
+      paper.questions.map((pq, idx) => ({
+        questionNumber: idx + 1,
+        type: pq.question.type,
+        effectiveAnswer: resolveEffectiveAnswerKey(
+          pq.question.type,
+          pq.question.answerKey,
+          pq.optionOrder
+        ),
+      })),
+    [paper.questions]
+  );
 
   // Flatten all questions into atomic, flowable segments so long explanations
   // break cleanly at the closest paragraph/equation/diagram before the bottom margin
@@ -198,15 +380,15 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
     };
   }, [measureAll]);
 
-  const pages: MarkingPage[] = useMemo(() => {
+  const explanationPages: MarkingPage[] = useMemo(() => {
     if (segments.length === 0) {
-      return [{ isFirstPage: true, left: [], right: [] }];
+      return [];
     }
 
     if (!metrics || metrics.segHeights.length !== segments.length) {
       return [
         {
-          isFirstPage: true,
+          isFirstExplanationPage: true,
           left: segments.map((_, i) => i),
           right: [],
         },
@@ -222,7 +404,7 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
     let right: number[] = [];
     let leftUsed = 0;
     let rightUsed = 0;
-    let isFirstPage = true;
+    let isFirstExplanationPage = true;
     let activeCol: "left" | "right" = "left";
 
     const getColBudget = (first: boolean) =>
@@ -238,18 +420,18 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
     };
 
     const flushPage = () => {
-      result.push({ isFirstPage, left, right });
+      result.push({ isFirstExplanationPage, left, right });
       left = [];
       right = [];
       leftUsed = 0;
       rightUsed = 0;
-      isFirstPage = false;
+      isFirstExplanationPage = false;
       activeCol = "left";
     };
 
     for (let i = 0; i < segments.length; i++) {
       const h = segHeights[i] ?? 0;
-      const colBudget = getColBudget(isFirstPage);
+      const colBudget = getColBudget(isFirstExplanationPage);
 
       if (activeCol === "left") {
         const gapNeeded = getGapBefore(left, i);
@@ -274,7 +456,7 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
       }
     }
 
-    if (left.length > 0 || right.length > 0 || result.length === 0) {
+    if (left.length > 0 || right.length > 0) {
       flushPage();
     }
 
@@ -295,7 +477,9 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
         return (
           <div
             key={`${colPrefix}-${seg.key}`}
-            style={{ marginTop: marginTopMm > 0 ? `${marginTopMm}mm` : undefined }}
+            style={{
+              marginTop: marginTopMm > 0 ? `${marginTopMm}mm` : undefined,
+            }}
           >
             <AnswerKeySegmentView segment={seg} />
           </div>
@@ -329,9 +513,12 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
           style={{ height: `${MARKING_BODY_HEIGHT_MM}mm`, width: "1px" }}
         />
         <div ref={headerMeasureRef} style={{ width: "189mm" }}>
-          <MarkingHeader paper={paper} />
+          <ExplanationTopBar paper={paper} />
         </div>
-        <div ref={itemsMeasureRef} style={{ width: `${MARKING_COL_WIDTH_MM}mm` }}>
+        <div
+          ref={itemsMeasureRef}
+          style={{ width: `${MARKING_COL_WIDTH_MM}mm` }}
+        >
           {segments.map((seg, idx) => (
             <div key={`mk-m-${seg.key}`} data-seg-idx={idx}>
               <AnswerKeySegmentView segment={seg} />
@@ -345,41 +532,53 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
         className={`a4-pages-stack ${fontClass}`}
         style={{ fontSize: `${fontSizePt}pt` }}
       >
-        {pages.map((page, pageIdx) => (
-          <section
-            key={`marking-page-${pageIdx}`}
-            data-pdf-page="true"
-            data-page-number={pageIdx + 1}
-            className={`exam-paper-surface a4-marking-sheet ${fontClass}`}
-            style={{ fontSize: `${fontSizePt}pt` }}
-          >
-            <div className="a4-marking-page-num tabular-nums">
-              {pageIdx + 1}
-            </div>
+        {/* Page 1: Cover Page + Question Number / Answer Summary Table */}
+        <CoverAnswerTablePage
+          paper={paper}
+          rows={summaryRows}
+          fontClass={fontClass}
+          fontSizePt={fontSizePt}
+        />
 
-            <div className="a4-marking-frame">
-              {page.isFirstPage && <MarkingHeader paper={paper} />}
+        {/* Page 2+: Detailed 2-Column Explanations */}
+        {explanationPages.map((page, pageIdx) => {
+          const pageNumber = pageIdx + 2;
+          return (
+            <section
+              key={`marking-page-${pageNumber}`}
+              data-pdf-page="true"
+              data-page-number={pageNumber}
+              className={`exam-paper-surface a4-marking-sheet ${fontClass}`}
+              style={{ fontSize: `${fontSizePt}pt` }}
+            >
+              <div className="a4-marking-page-num tabular-nums">
+                {pageNumber}
+              </div>
 
-              {segments.length === 0 ? (
-                <div className="py-16 text-center text-sm text-slate-400">
-                  No questions in this paper yet.
-                </div>
-              ) : (
+              <div className="a4-marking-frame">
+                {page.isFirstExplanationPage && (
+                  <ExplanationTopBar paper={paper} />
+                )}
+
                 <div className="a4-marking-body">
-                  {renderColumnSegments(page.left, `p${pageIdx}-l`)}
-                  {renderColumnSegments(page.right, `p${pageIdx}-r`)}
+                  {renderColumnSegments(page.left, `p${pageNumber}-l`)}
+                  {renderColumnSegments(page.right, `p${pageNumber}-r`)}
                 </div>
-              )}
-            </div>
+              </div>
 
-            <div className="a4-marking-footer">
-              <span>
-                {paper.headerConfig.teacherName ||
-                  paper.headerConfig.instituteName}
-              </span>
-            </div>
-          </section>
-        ))}
+              <div className="a4-marking-footer">
+                <span>
+                  {[
+                    paper.headerConfig.teacherName,
+                    paper.headerConfig.instituteName,
+                  ]
+                    .filter(Boolean)
+                    .join(" | ")}
+                </span>
+              </div>
+            </section>
+          );
+        })}
       </div>
     </>
   );
