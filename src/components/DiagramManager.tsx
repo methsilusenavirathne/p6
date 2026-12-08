@@ -56,29 +56,35 @@ const PLACEMENT_OPTIONS: Array<{
   label: string;
   hint: string;
 }> = [
-    {
-      value: "BELOW_TEXT",
-      label: "Below text",
-      hint: "Placed cleanly underneath the question body",
-    },
-    {
-      value: "SIDE_BY_SIDE",
-      label: "Side by side",
-      hint: "Fixed text and diagram column split with no wrapping",
-    },
-    {
-      value: "INLINE_PLACEHOLDER",
-      label: "Inline tag",
-      hint: "Renders inside the body wherever [IMG_1] appears",
-    },
-    {
-      value: "FREE_BOX",
-      label: "Free box",
-      hint: "Exact X and Y millimeter position inside a fixed height container",
-    },
-  ];
+  {
+    value: "ABOVE_TEXT",
+    label: "Above text",
+    hint: "Placed cleanly at the top above the text",
+  },
+  {
+    value: "BELOW_TEXT",
+    label: "Below text",
+    hint: "Placed cleanly underneath the text",
+  },
+  {
+    value: "SIDE_BY_SIDE",
+    label: "Side by side",
+    hint: "Fixed text and diagram column split with no wrapping",
+  },
+  {
+    value: "INLINE_PLACEHOLDER",
+    label: "Inline tag",
+    hint: "Renders inside the text wherever [IMG_1] appears",
+  },
+  {
+    value: "FREE_BOX",
+    label: "Free box",
+    hint: "Exact X and Y millimeter position inside a fixed height container",
+  },
+];
 
 const PLACEMENT_NAMES: Record<DiagramPlacement, string> = {
+  ABOVE_TEXT: "Above text",
   BELOW_TEXT: "Below text",
   SIDE_BY_SIDE: "Side by side",
   INLINE_PLACEHOLDER: "Inline tag",
@@ -369,8 +375,8 @@ export function DiagramManager({
                       <div
                         className={`grid gap-1.5 ${
                           isExplanation
-                            ? "grid-cols-3"
-                            : "grid-cols-2 sm:grid-cols-4"
+                            ? "grid-cols-2 sm:grid-cols-4"
+                            : "grid-cols-2 sm:grid-cols-5"
                         }`}
                       >
                         {PLACEMENT_OPTIONS.filter(

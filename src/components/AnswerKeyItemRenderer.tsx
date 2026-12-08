@@ -5,13 +5,208 @@ import type { DiagramConfig, QuestionType } from "@/lib/types";
 import { MathText } from "./MathText";
 import { formatMarkingExplanation } from "@/lib/formatMarking";
 
-interface AnswerKeyItemRendererProps {
+export interface AnswerKeyEntryInput {
+  id: string;
   questionNumber: number | string;
   type: QuestionType;
   answerKey: string;
   explanation?: string | null;
   diagrams: DiagramConfig[];
-  showEditorGuides?: boolean;
+}
+
+export interface AnswerKeySegment {
+  key: string;
+  questionKey: string;
+  isFirstOfQuestion: boolean;
+  questionNumberLabel?: string;
+  kind:
+    | "ABOVE_DIAGRAM"
+    | "SIDE_BY_SIDE"
+    | "TEXT_BLOCK"
+    | "BELOW_DIAGRAM"
+    | "FINAL_ANSWER";
+  text?: string;
+  diagram?: DiagramConfig;
+  sideDiagrams?: DiagramConfig[];
+  inlineMap?: Map<string, DiagramConfig>;
+  isMcq?: boolean;
+  hasExplanation?: boolean;
+  answerKey?: string;
+  tuckAnswerBeside?: boolean;
+}
+
+/**
+ * Splits formatted marking-scheme text into atomic flowable blocks (paragraphs,
+ * individual step lines, and intact $$...$$ display-math blocks) so long answers
+ * can break cleanly at the closest point to the bottom margin and continue in the
+ * next column or page.
+ */
+export function splitExplanationBlocks(formatted: string): string[] {
+  if (!formatted.trim()) return [];
+
+  // Separate $$...$$ display math blocks from surrounding prose
+  const tokens = formatted.split(/(\$\$[\s\S]*?\$\$)/g);
+  const blocks: string[] = [];
+
+  for (const token of tokens) {
+    const trimmed = token.trim();
+    if (!trimmed) continue;
+
+    if (trimmed.startsWith("$$") && trimmed.endsWith("$$")) {
+      blocks.push(trimmed);
+      continue;
+    }
+
+    const lines = trimmed
+      .split(/\n+/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    for (const line of lines) {
+      blocks.push(line);
+    }
+  }
+
+  return blocks;
+}
+
+/**
+ * Breaks a single question's marking scheme into ordered, flowable segments.
+ * The first segment carries the question number (e.g. "01."); subsequent segments
+ * indent to the exact same left edge so column/page continuations align seamlessly.
+ */
+export function buildAnswerKeySegments(
+  entry: AnswerKeyEntryInput
+): AnswerKeySegment[] {
+  const isMcq = entry.type === "MCQ";
+  const hasExplanation = Boolean(entry.explanation?.trim());
+  const numLabel =
+    typeof entry.questionNumber === "number"
+      ? `${String(entry.questionNumber).padStart(2, "0")}.`
+      : String(entry.questionNumber);
+
+  const explanationDiagrams = (entry.diagrams || []).filter(
+    (d) => d.target === "EXPLANATION"
+  );
+  const aboveDiagrams = explanationDiagrams.filter(
+    (d) => d.placement === "ABOVE_TEXT"
+  );
+  const sideDiagrams = explanationDiagrams.filter(
+    (d) => d.placement === "SIDE_BY_SIDE"
+  );
+  const inlineMap = new Map<string, DiagramConfig>();
+  for (const d of explanationDiagrams) {
+    if (d.placement === "INLINE_PLACEHOLDER" && d.placeholderKey) {
+      inlineMap.set(d.placeholderKey.trim(), d);
+    }
+  }
+  const belowDiagrams = explanationDiagrams.filter(
+    (d) =>
+      d.placement !== "ABOVE_TEXT" &&
+      d.placement !== "SIDE_BY_SIDE" &&
+      !(d.placement === "INLINE_PLACEHOLDER" && d.placeholderKey)
+  );
+
+  const formattedExplanation = hasExplanation
+    ? formatMarkingExplanation(entry.explanation || "")
+    : "";
+  const formattedAnswerKey = !isMcq
+    ? formatMarkingExplanation(entry.answerKey)
+    : "";
+
+  const segments: AnswerKeySegment[] = [];
+  const pushSeg = (
+    seg: Omit<
+      AnswerKeySegment,
+      "key" | "questionKey" | "isFirstOfQuestion" | "questionNumberLabel"
+    >
+  ) => {
+    const isFirst = segments.length === 0;
+    segments.push({
+      ...seg,
+      key: `${entry.id}-seg-${segments.length}`,
+      questionKey: entry.id,
+      isFirstOfQuestion: isFirst,
+      questionNumberLabel: isFirst ? numLabel : undefined,
+    });
+  };
+
+  // 1. ABOVE_TEXT diagrams (at the very top of the answer key entry)
+  for (const diag of aboveDiagrams) {
+    pushSeg({ kind: "ABOVE_DIAGRAM", diagram: diag });
+  }
+
+  // 2. Explanation / Answer body (either SIDE_BY_SIDE or flowable text/equation blocks)
+  const firstSide = sideDiagrams[0];
+  const tuckAnswerBeside =
+    sideDiagrams.length > 0 && firstSide?.optionsBesideDiagram !== false;
+
+  if (sideDiagrams.length > 0) {
+    const bodyText = isMcq
+      ? formattedExplanation
+      : hasExplanation
+        ? formattedExplanation
+        : formattedAnswerKey;
+
+    pushSeg({
+      kind: "SIDE_BY_SIDE",
+      text: bodyText,
+      sideDiagrams,
+      inlineMap,
+      isMcq,
+      hasExplanation,
+      answerKey: isMcq ? entry.answerKey : formattedAnswerKey,
+      tuckAnswerBeside,
+    });
+  } else {
+    const mainText = isMcq
+      ? formattedExplanation
+      : hasExplanation
+        ? formattedExplanation
+        : formattedAnswerKey;
+    const blocks = splitExplanationBlocks(mainText);
+    for (const block of blocks) {
+      pushSeg({
+        kind: "TEXT_BLOCK",
+        text: block,
+        inlineMap,
+      });
+    }
+  }
+
+  // 3. BELOW_TEXT diagrams
+  for (const diag of belowDiagrams) {
+    pushSeg({ kind: "BELOW_DIAGRAM", diagram: diag });
+  }
+
+  // 4. Final answer block (if not already tucked inside SIDE_BY_SIDE)
+  if (!tuckAnswerBeside) {
+    if (isMcq) {
+      pushSeg({
+        kind: "FINAL_ANSWER",
+        isMcq: true,
+        answerKey: entry.answerKey,
+      });
+    } else if (hasExplanation) {
+      pushSeg({
+        kind: "FINAL_ANSWER",
+        isMcq: false,
+        hasExplanation: true,
+        answerKey: formattedAnswerKey,
+        inlineMap,
+      });
+    }
+  }
+
+  // Fallback if an essay question has neither explanation nor answer text yet
+  if (segments.length === 0) {
+    pushSeg({
+      kind: "FINAL_ANSWER",
+      isMcq,
+      answerKey: entry.answerKey || "-",
+    });
+  }
+
+  return segments;
 }
 
 function ExplanationDiagramImage({
@@ -83,49 +278,15 @@ function AlignedExplanationDiagram({
   );
 }
 
-export const AnswerKeyItemRenderer = memo(function AnswerKeyItemRenderer({
-  questionNumber,
-  type,
-  answerKey,
-  explanation,
-  diagrams,
+export const AnswerKeySegmentView = memo(function AnswerKeySegmentView({
+  segment,
   showEditorGuides = false,
-}: AnswerKeyItemRendererProps) {
-  const isMcq = type === "MCQ";
-  const hasExplanation = Boolean(explanation?.trim());
-
-  const explanationDiagrams = useMemo(
-    () => (diagrams || []).filter((d) => d.target === "EXPLANATION"),
-    [diagrams]
-  );
-
-  const sideDiagrams = useMemo(
-    () => explanationDiagrams.filter((d) => d.placement === "SIDE_BY_SIDE"),
-    [explanationDiagrams]
-  );
-
-  const inlineMap = useMemo(() => {
-    const map = new Map<string, DiagramConfig>();
-    for (const d of explanationDiagrams) {
-      if (d.placement === "INLINE_PLACEHOLDER" && d.placeholderKey) {
-        map.set(d.placeholderKey.trim(), d);
-      }
-    }
-    return map;
-  }, [explanationDiagrams]);
-
-  const belowDiagrams = useMemo(
-    () =>
-      explanationDiagrams.filter(
-        (d) =>
-          d.placement !== "SIDE_BY_SIDE" &&
-          !(d.placement === "INLINE_PLACEHOLDER" && d.placeholderKey)
-      ),
-    [explanationDiagrams]
-  );
-
+}: {
+  segment: AnswerKeySegment;
+  showEditorGuides?: boolean;
+}) {
   const renderPlaceholder = (key: string) => {
-    const diag = inlineMap.get(key);
+    const diag = segment.inlineMap?.get(key);
     if (!diag) return null;
     return (
       <span className="block w-full">
@@ -137,166 +298,186 @@ export const AnswerKeyItemRenderer = memo(function AnswerKeyItemRenderer({
     );
   };
 
-  const formattedExplanation = useMemo(
-    () => (hasExplanation ? formatMarkingExplanation(explanation || "") : ""),
-    [hasExplanation, explanation]
-  );
+  const hasInline = Boolean(segment.inlineMap && segment.inlineMap.size > 0);
 
-  const formattedAnswerKey = useMemo(
-    () => (!isMcq ? formatMarkingExplanation(answerKey) : ""),
-    [isMcq, answerKey]
-  );
+  let content: React.ReactNode = null;
 
-  const formattedNum =
-    typeof questionNumber === "number"
-      ? `${String(questionNumber).padStart(2, "0")}.`
-      : String(questionNumber);
-
-  const firstSide = sideDiagrams[0];
-  const splitTextPct = firstSide?.splitRatioPercent ?? 58;
-  const splitImgPct = Math.max(20, 100 - splitTextPct);
-  const tuckAnswerBeside =
-    sideDiagrams.length > 0 && firstSide?.optionsBesideDiagram !== false;
-
-  const sideAlignItems =
-    firstSide?.sideVerticalAlign === "middle"
-      ? "center"
-      : firstSide?.sideVerticalAlign === "bottom"
-        ? "flex-end"
-        : "flex-start";
-
-  const mainTextBlock = (
-    <>
-      {isMcq ? (
-        hasExplanation && (
-          <div>
-            <MathText
-              text={formattedExplanation}
-              renderPlaceholder={
-                inlineMap.size > 0 ? renderPlaceholder : undefined
-              }
-            />
-          </div>
-        )
-      ) : hasExplanation ? (
-        <div>
-          <MathText
-            text={formattedExplanation}
-            renderPlaceholder={
-              inlineMap.size > 0 ? renderPlaceholder : undefined
-            }
-          />
-        </div>
-      ) : (
-        <div>
-          <MathText
-            text={formattedAnswerKey}
-            renderPlaceholder={
-              inlineMap.size > 0 ? renderPlaceholder : undefined
-            }
-          />
-        </div>
-      )}
-    </>
-  );
-
-  const finalAnswerBlock = isMcq ? (
-    <div className="font-bold pt-[0.8mm]">පිළිතුර - {answerKey}</div>
-  ) : hasExplanation ? (
-    <div className="pt-[1mm] border-t border-black/20">
-      <div className="font-bold text-[0.94em] mb-[0.5mm]">පිළිතුර:</div>
-      <div className="font-semibold">
+  if (segment.kind === "ABOVE_DIAGRAM" || segment.kind === "BELOW_DIAGRAM") {
+    content = segment.diagram ? (
+      <AlignedExplanationDiagram
+        diagram={segment.diagram}
+        showEditorGuides={showEditorGuides}
+      />
+    ) : null;
+  } else if (segment.kind === "TEXT_BLOCK") {
+    content = segment.text ? (
+      <div>
         <MathText
-          text={formattedAnswerKey}
-          renderPlaceholder={
-            inlineMap.size > 0 ? renderPlaceholder : undefined
-          }
+          text={segment.text}
+          renderPlaceholder={hasInline ? renderPlaceholder : undefined}
         />
       </div>
-    </div>
-  ) : null;
+    ) : null;
+  } else if (segment.kind === "SIDE_BY_SIDE" && segment.sideDiagrams?.length) {
+    const firstSide = segment.sideDiagrams[0];
+    const splitTextPct = firstSide.splitRatioPercent ?? 58;
+    const splitImgPct = Math.max(20, 100 - splitTextPct);
+    const sideAlignItems =
+      firstSide.sideVerticalAlign === "middle"
+        ? "center"
+        : firstSide.sideVerticalAlign === "bottom"
+          ? "flex-end"
+          : "flex-start";
+
+    content = (
+      <div
+        style={{
+          display: "flex",
+          flexDirection:
+            firstSide.sidePosition === "left" ? "row-reverse" : "row",
+          alignItems: sideAlignItems,
+          gap: "2mm",
+          width: "100%",
+        }}
+      >
+        <div
+          style={{ width: `${splitTextPct}%`, minWidth: 0 }}
+          className="space-y-[1.2mm]"
+        >
+          {segment.text && (
+            <div>
+              <MathText
+                text={segment.text}
+                renderPlaceholder={hasInline ? renderPlaceholder : undefined}
+              />
+            </div>
+          )}
+          {segment.tuckAnswerBeside &&
+            (segment.isMcq ? (
+              <div className="font-bold pt-[0.8mm]">
+                පිළිතුර - {segment.answerKey}
+              </div>
+            ) : segment.hasExplanation ? (
+              <div className="pt-[1mm] border-t border-black/20">
+                <div className="font-bold text-[0.94em] mb-[0.5mm]">
+                  පිළිතුර:
+                </div>
+                <div className="font-semibold">
+                  <MathText
+                    text={segment.answerKey || ""}
+                    renderPlaceholder={
+                      hasInline ? renderPlaceholder : undefined
+                    }
+                  />
+                </div>
+              </div>
+            ) : null)}
+        </div>
+
+        <div
+          style={{
+            width: `${splitImgPct}%`,
+            minWidth: 0,
+            display: "flex",
+            flexDirection: "column",
+            alignItems:
+              firstSide.alignment === "left"
+                ? "flex-start"
+                : firstSide.alignment === "right"
+                  ? "flex-end"
+                  : "center",
+            gap: "1.5mm",
+          }}
+        >
+          {segment.sideDiagrams.map((diag) => (
+            <div
+              key={diag.id}
+              style={{
+                marginTop: `${diag.marginTopMm}mm`,
+                marginBottom: `${diag.marginBottomMm}mm`,
+                marginLeft: `${diag.marginLeftMm}mm`,
+                marginRight: `${diag.marginRightMm}mm`,
+                maxWidth: "100%",
+              }}
+              className={
+                showEditorGuides
+                  ? "outline outline-1 outline-dashed outline-indigo-300/80"
+                  : ""
+              }
+            >
+              <ExplanationDiagramImage diagram={diag} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  } else if (segment.kind === "FINAL_ANSWER") {
+    content = segment.isMcq ? (
+      <div className="font-bold pt-[0.6mm]">පිළිතුර - {segment.answerKey}</div>
+    ) : (
+      <div className="pt-[1mm] border-t border-black/20">
+        <div className="font-bold text-[0.94em] mb-[0.5mm]">පිළිතුර:</div>
+        <div className="font-semibold">
+          <MathText
+            text={segment.answerKey || ""}
+            renderPlaceholder={hasInline ? renderPlaceholder : undefined}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="text-black leading-snug text-left">
       <div className="flex items-start gap-[1.6mm]">
         <span className="shrink-0 font-bold tabular-nums min-w-[5.5mm]">
-          {formattedNum}
+          {segment.isFirstOfQuestion ? segment.questionNumberLabel : ""}
         </span>
-        <div className="min-w-0 flex-1 space-y-[1.2mm]">
-          {sideDiagrams.length > 0 ? (
-            <div
-              style={{
-                display: "flex",
-                flexDirection:
-                  firstSide.sidePosition === "left" ? "row-reverse" : "row",
-                alignItems: sideAlignItems,
-                gap: "2mm",
-                width: "100%",
-              }}
-            >
-              <div
-                style={{ width: `${splitTextPct}%`, minWidth: 0 }}
-                className="space-y-[1.2mm]"
-              >
-                {mainTextBlock}
-                {tuckAnswerBeside && finalAnswerBlock}
-              </div>
-
-              <div
-                style={{
-                  width: `${splitImgPct}%`,
-                  minWidth: 0,
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems:
-                    firstSide.alignment === "left"
-                      ? "flex-start"
-                      : firstSide.alignment === "right"
-                        ? "flex-end"
-                        : "center",
-                  gap: "1.5mm",
-                }}
-              >
-                {sideDiagrams.map((diag) => (
-                  <div
-                    key={diag.id}
-                    style={{
-                      marginTop: `${diag.marginTopMm}mm`,
-                      marginBottom: `${diag.marginBottomMm}mm`,
-                      marginLeft: `${diag.marginLeftMm}mm`,
-                      marginRight: `${diag.marginRightMm}mm`,
-                      maxWidth: "100%",
-                    }}
-                    className={
-                      showEditorGuides
-                        ? "outline outline-1 outline-dashed outline-indigo-300/80"
-                        : ""
-                    }
-                  >
-                    <ExplanationDiagramImage diagram={diag} />
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            mainTextBlock
-          )}
-
-          {belowDiagrams.length > 0 && (
-            <div className="space-y-[1.2mm]">
-              {belowDiagrams.map((d) => (
-                <AlignedExplanationDiagram
-                  key={d.id}
-                  diagram={d}
-                  showEditorGuides={showEditorGuides}
-                />
-              ))}
-            </div>
-          )}
-
-          {!tuckAnswerBeside && finalAnswerBlock}
-        </div>
+        <div className="min-w-0 flex-1">{content}</div>
       </div>
+    </div>
+  );
+});
+
+interface AnswerKeyItemRendererProps {
+  questionNumber: number | string;
+  type: QuestionType;
+  answerKey: string;
+  explanation?: string | null;
+  diagrams: DiagramConfig[];
+  showEditorGuides?: boolean;
+}
+
+export const AnswerKeyItemRenderer = memo(function AnswerKeyItemRenderer({
+  questionNumber,
+  type,
+  answerKey,
+  explanation,
+  diagrams,
+  showEditorGuides = false,
+}: AnswerKeyItemRendererProps) {
+  const segments = useMemo(
+    () =>
+      buildAnswerKeySegments({
+        id: "preview",
+        questionNumber,
+        type,
+        answerKey,
+        explanation,
+        diagrams,
+      }),
+    [questionNumber, type, answerKey, explanation, diagrams]
+  );
+
+  return (
+    <div className="space-y-[1.2mm]">
+      {segments.map((seg) => (
+        <AnswerKeySegmentView
+          key={seg.key}
+          segment={seg}
+          showEditorGuides={showEditorGuides}
+        />
+      ))}
     </div>
   );
 });

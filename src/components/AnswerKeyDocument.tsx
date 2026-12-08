@@ -12,18 +12,15 @@ import React, {
 import {
   resolveEffectiveAnswerKey,
   type PaperDTO,
-  type PaperQuestionDTO,
 } from "@/lib/types";
-import { AnswerKeyItemRenderer } from "./AnswerKeyItemRenderer";
+import {
+  AnswerKeySegmentView,
+  buildAnswerKeySegments,
+  type AnswerKeySegment,
+} from "./AnswerKeyItemRenderer";
 
 interface AnswerKeyDocumentProps {
   paper: PaperDTO;
-}
-
-interface MarkingEntry {
-  questionNumber: number;
-  pq: PaperQuestionDTO;
-  effectiveAnswer: string;
 }
 
 interface MarkingPage {
@@ -34,7 +31,8 @@ interface MarkingPage {
 
 const MARKING_BODY_HEIGHT_MM = 258; // 297 - 13 outer - 6 pageNum - 6 footer - 8 body pad - 6 safety
 const MARKING_COL_WIDTH_MM = 87; // (190 frame - 9 pad - 6 gutter) / 2
-const MARKING_GAP_MM = 4.2;
+const SAME_QUESTION_GAP_MM = 1.2;
+const NEW_QUESTION_GAP_MM = 4.2;
 
 function MarkingHeader({ paper }: { paper: PaperDTO }) {
   const { headerConfig, paperType } = paper;
@@ -87,20 +85,6 @@ function MarkingHeader({ paper }: { paper: PaperDTO }) {
   );
 }
 
-function MarkingItemBlock({ entry }: { entry: MarkingEntry }) {
-  const { questionNumber, pq, effectiveAnswer } = entry;
-  const q = pq.question;
-  return (
-    <AnswerKeyItemRenderer
-      questionNumber={questionNumber}
-      type={q.type}
-      answerKey={effectiveAnswer}
-      explanation={q.explanation}
-      diagrams={q.diagrams}
-    />
-  );
-}
-
 export const AnswerKeyDocument = memo(function AnswerKeyDocument({
   paper,
 }: AnswerKeyDocumentProps) {
@@ -111,19 +95,29 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
 
   const fontSizePt = Math.min(paper.layoutConfig.fontSizePt, 10);
 
-  const entries: MarkingEntry[] = useMemo(
-    () =>
-      paper.questions.map((pq, idx) => ({
+  // Flatten all questions into atomic, flowable segments so long explanations
+  // break cleanly at the closest paragraph/equation/diagram before the bottom margin
+  // and continue seamlessly in the next column or page.
+  const segments: AnswerKeySegment[] = useMemo(() => {
+    const out: AnswerKeySegment[] = [];
+    paper.questions.forEach((pq, idx) => {
+      const effectiveAnswer = resolveEffectiveAnswerKey(
+        pq.question.type,
+        pq.question.answerKey,
+        pq.optionOrder
+      );
+      const qSegments = buildAnswerKeySegments({
+        id: `${pq.id}-${idx}`,
         questionNumber: idx + 1,
-        pq,
-        effectiveAnswer: resolveEffectiveAnswerKey(
-          pq.question.type,
-          pq.question.answerKey,
-          pq.optionOrder
-        ),
-      })),
-    [paper.questions]
-  );
+        type: pq.question.type,
+        answerKey: effectiveAnswer,
+        explanation: pq.question.explanation,
+        diagrams: pq.question.diagrams,
+      });
+      out.push(...qSegments);
+    });
+    return out;
+  }, [paper.questions]);
 
   const rulerRef = useRef<HTMLDivElement>(null);
   const headerMeasureRef = useRef<HTMLDivElement>(null);
@@ -133,7 +127,7 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
     budgetPx: number;
     mmToPx: number;
     headerPx: number;
-    itemHeights: number[];
+    segHeights: number[];
   } | null>(null);
 
   const measureAll = useCallback(() => {
@@ -148,11 +142,11 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
     const mmToPx = budgetPx / MARKING_BODY_HEIGHT_MM;
     const headerPx = headerEl.getBoundingClientRect().height;
 
-    const nodes = itemsEl.querySelectorAll<HTMLElement>("[data-mk-idx]");
-    const itemHeights: number[] = [];
+    const nodes = itemsEl.querySelectorAll<HTMLElement>("[data-seg-idx]");
+    const segHeights: number[] = [];
     nodes.forEach((node) => {
-      const idx = Number(node.dataset.mkIdx);
-      itemHeights[idx] = node.getBoundingClientRect().height;
+      const idx = Number(node.dataset.segIdx);
+      segHeights[idx] = node.getBoundingClientRect().height;
     });
 
     setMetrics((prev) => {
@@ -160,18 +154,18 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
         prev &&
         Math.abs(prev.budgetPx - budgetPx) < 0.5 &&
         Math.abs(prev.headerPx - headerPx) < 0.5 &&
-        prev.itemHeights.length === itemHeights.length &&
-        prev.itemHeights.every((h, i) => Math.abs(h - (itemHeights[i] ?? 0)) < 0.5)
+        prev.segHeights.length === segHeights.length &&
+        prev.segHeights.every((h, i) => Math.abs(h - (segHeights[i] ?? 0)) < 0.5)
       ) {
         return prev;
       }
-      return { budgetPx, mmToPx, headerPx, itemHeights };
+      return { budgetPx, mmToPx, headerPx, segHeights };
     });
   }, []);
 
   useLayoutEffect(() => {
     measureAll();
-  }, [measureAll, entries, paper.headerConfig, fontClass, fontSizePt]);
+  }, [measureAll, segments, paper.headerConfig, fontClass, fontSizePt]);
 
   useEffect(() => {
     let active = true;
@@ -205,22 +199,23 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
   }, [measureAll]);
 
   const pages: MarkingPage[] = useMemo(() => {
-    if (entries.length === 0) {
+    if (segments.length === 0) {
       return [{ isFirstPage: true, left: [], right: [] }];
     }
 
-    if (!metrics || metrics.itemHeights.length !== entries.length) {
+    if (!metrics || metrics.segHeights.length !== segments.length) {
       return [
         {
           isFirstPage: true,
-          left: entries.map((_, i) => i),
+          left: segments.map((_, i) => i),
           right: [],
         },
       ];
     }
 
-    const { budgetPx, mmToPx, headerPx, itemHeights } = metrics;
-    const gapPx = MARKING_GAP_MM * mmToPx;
+    const { budgetPx, mmToPx, headerPx, segHeights } = metrics;
+    const sameGapPx = SAME_QUESTION_GAP_MM * mmToPx;
+    const newQGapPx = NEW_QUESTION_GAP_MM * mmToPx;
 
     const result: MarkingPage[] = [];
     let left: number[] = [];
@@ -233,6 +228,15 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
     const getColBudget = (first: boolean) =>
       Math.max(80, budgetPx - (first ? headerPx : 0));
 
+    const getGapBefore = (colIndices: number[], nextIdx: number) => {
+      if (colIndices.length === 0) return 0;
+      const prevSeg = segments[colIndices[colIndices.length - 1]];
+      const nextSeg = segments[nextIdx];
+      return prevSeg.questionKey === nextSeg.questionKey
+        ? sameGapPx
+        : newQGapPx;
+    };
+
     const flushPage = () => {
       result.push({ isFirstPage, left, right });
       left = [];
@@ -243,12 +247,12 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
       activeCol = "left";
     };
 
-    for (let i = 0; i < entries.length; i++) {
-      const h = itemHeights[i] ?? 0;
+    for (let i = 0; i < segments.length; i++) {
+      const h = segHeights[i] ?? 0;
       const colBudget = getColBudget(isFirstPage);
 
       if (activeCol === "left") {
-        const gapNeeded = left.length > 0 ? gapPx : 0;
+        const gapNeeded = getGapBefore(left, i);
         if (leftUsed + gapNeeded + h <= colBudget || left.length === 0) {
           left.push(i);
           leftUsed += gapNeeded + h;
@@ -258,7 +262,7 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
           rightUsed += h;
         }
       } else {
-        const gapNeeded = right.length > 0 ? gapPx : 0;
+        const gapNeeded = getGapBefore(right, i);
         if (rightUsed + gapNeeded + h <= colBudget || right.length === 0) {
           right.push(i);
           rightUsed += gapNeeded + h;
@@ -275,7 +279,30 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
     }
 
     return result;
-  }, [entries, metrics]);
+  }, [segments, metrics]);
+
+  const renderColumnSegments = (indices: number[], colPrefix: string) => (
+    <div className="flex flex-col min-w-0">
+      {indices.map((segIdx, pos) => {
+        const seg = segments[segIdx];
+        if (!seg) return null;
+        const prevSeg = pos > 0 ? segments[indices[pos - 1]] : null;
+        const marginTopMm = !prevSeg
+          ? 0
+          : prevSeg.questionKey === seg.questionKey
+            ? SAME_QUESTION_GAP_MM
+            : NEW_QUESTION_GAP_MM;
+        return (
+          <div
+            key={`${colPrefix}-${seg.key}`}
+            style={{ marginTop: marginTopMm > 0 ? `${marginTopMm}mm` : undefined }}
+          >
+            <AnswerKeySegmentView segment={seg} />
+          </div>
+        );
+      })}
+    </div>
+  );
 
   return (
     <>
@@ -305,9 +332,9 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
           <MarkingHeader paper={paper} />
         </div>
         <div ref={itemsMeasureRef} style={{ width: `${MARKING_COL_WIDTH_MM}mm` }}>
-          {entries.map((entry, idx) => (
-            <div key={`mk-m-${entry.pq.id}-${idx}`} data-mk-idx={idx}>
-              <MarkingItemBlock entry={entry} />
+          {segments.map((seg, idx) => (
+            <div key={`mk-m-${seg.key}`} data-seg-idx={idx}>
+              <AnswerKeySegmentView segment={seg} />
             </div>
           ))}
         </div>
@@ -333,43 +360,14 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
             <div className="a4-marking-frame">
               {page.isFirstPage && <MarkingHeader paper={paper} />}
 
-              {entries.length === 0 ? (
+              {segments.length === 0 ? (
                 <div className="py-16 text-center text-sm text-slate-400">
                   No questions in this paper yet.
                 </div>
               ) : (
                 <div className="a4-marking-body">
-                  <div
-                    className="flex flex-col min-w-0"
-                    style={{ rowGap: `${MARKING_GAP_MM}mm` }}
-                  >
-                    {page.left.map((idx) => {
-                      const entry = entries[idx];
-                      if (!entry) return null;
-                      return (
-                        <MarkingItemBlock
-                          key={`mk-l-${entry.pq.id}-${idx}`}
-                          entry={entry}
-                        />
-                      );
-                    })}
-                  </div>
-
-                  <div
-                    className="flex flex-col min-w-0"
-                    style={{ rowGap: `${MARKING_GAP_MM}mm` }}
-                  >
-                    {page.right.map((idx) => {
-                      const entry = entries[idx];
-                      if (!entry) return null;
-                      return (
-                        <MarkingItemBlock
-                          key={`mk-r-${entry.pq.id}-${idx}`}
-                          entry={entry}
-                        />
-                      );
-                    })}
-                  </div>
+                  {renderColumnSegments(page.left, `p${pageIdx}-l`)}
+                  {renderColumnSegments(page.right, `p${pageIdx}-r`)}
                 </div>
               )}
             </div>

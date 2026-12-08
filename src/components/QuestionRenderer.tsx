@@ -149,6 +149,7 @@ export const QuestionRenderer = memo(function QuestionRenderer({
     (d) => d.target !== "EXPLANATION"
   );
 
+  const aboveDiagrams = diagrams.filter((d) => d.placement === "ABOVE_TEXT");
   const sideDiagrams = diagrams.filter((d) => d.placement === "SIDE_BY_SIDE");
   const belowDiagrams = diagrams.filter((d) => d.placement === "BELOW_TEXT");
   const freeBoxDiagrams = diagrams.filter((d) => d.placement === "FREE_BOX");
@@ -300,6 +301,15 @@ export const QuestionRenderer = memo(function QuestionRenderer({
         )}
 
         <div className="min-w-0 flex-1">
+          {/* ABOVE_TEXT diagrams */}
+          {aboveDiagrams.map((diag) => (
+            <AlignedDiagramBlock
+              key={diag.id}
+              diagram={diag}
+              showEditorGuides={showEditorGuides}
+            />
+          ))}
+
           {/* Body Text (+ optional SIDE_BY_SIDE non-breaking layout) */}
           {sideDiagrams.length > 0 ? (
             <div

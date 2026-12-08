@@ -3,6 +3,7 @@ export type Difficulty = "STANDARD" | "HARD" | "VERY_HARD";
 export type PaperType = "MCQ" | "ESSAY_COMBINED" | "MIXED";
 export type ManualBreak = "NONE" | "COLUMN_BREAK" | "PAGE_BREAK";
 export type DiagramPlacement =
+  | "ABOVE_TEXT"
   | "BELOW_TEXT"
   | "SIDE_BY_SIDE"
   | "INLINE_PLACEHOLDER"
@@ -222,10 +223,11 @@ export function normalizeDiagrams(raw: unknown): DiagramConfig[] {
       url: typeof obj.url === "string" ? obj.url : "",
       target: obj.target === "EXPLANATION" ? "EXPLANATION" : "QUESTION",
       placement:
+        obj.placement === "ABOVE_TEXT" ||
         obj.placement === "BELOW_TEXT" ||
-          obj.placement === "SIDE_BY_SIDE" ||
-          obj.placement === "INLINE_PLACEHOLDER" ||
-          obj.placement === "FREE_BOX"
+        obj.placement === "SIDE_BY_SIDE" ||
+        obj.placement === "INLINE_PLACEHOLDER" ||
+        obj.placement === "FREE_BOX"
           ? obj.placement
           : "BELOW_TEXT",
       placeholderKey:
