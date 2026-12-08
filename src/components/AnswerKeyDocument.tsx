@@ -11,12 +11,10 @@ import React, {
 } from "react";
 import {
   resolveEffectiveAnswerKey,
-  type DiagramConfig,
   type PaperDTO,
   type PaperQuestionDTO,
 } from "@/lib/types";
-import { MathText } from "./MathText";
-import { formatMarkingExplanation } from "@/lib/formatMarking";
+import { AnswerKeyItemRenderer } from "./AnswerKeyItemRenderer";
 
 interface AnswerKeyDocumentProps {
   paper: PaperDTO;
@@ -89,189 +87,17 @@ function MarkingHeader({ paper }: { paper: PaperDTO }) {
   );
 }
 
-function ExplanationDiagramBlock({ diagram }: { diagram: DiagramConfig }) {
-  if (!diagram.url) return null;
-  const filterParts: string[] = [];
-  if (diagram.brightness !== 100) {
-    filterParts.push(`brightness(${diagram.brightness}%)`);
-  }
-  if (diagram.contrast !== 100) {
-    filterParts.push(`contrast(${diagram.contrast}%)`);
-  }
-
-  const justify =
-    diagram.alignment === "left"
-      ? "flex-start"
-      : diagram.alignment === "right"
-        ? "flex-end"
-        : "center";
-
-  return (
-    <div
-      style={{
-        display: "flex",
-        justifyContent: justify,
-        marginTop: `${diagram.marginTopMm}mm`,
-        marginBottom: `${diagram.marginBottomMm}mm`,
-        marginLeft: `${diagram.marginLeftMm}mm`,
-        marginRight: `${diagram.marginRightMm}mm`,
-      }}
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={diagram.url}
-        alt={diagram.placeholderKey || "Explanation diagram"}
-        style={{
-          width: `${Math.min(diagram.widthMm, 80)}mm`,
-          maxWidth: "100%",
-          height: "auto",
-          display: "block",
-          mixBlendMode: diagram.multiplyBlend ? "multiply" : "normal",
-          filter: filterParts.length > 0 ? filterParts.join(" ") : undefined,
-        }}
-      />
-    </div>
-  );
-}
-
 function MarkingItemBlock({ entry }: { entry: MarkingEntry }) {
   const { questionNumber, pq, effectiveAnswer } = entry;
   const q = pq.question;
-  const hasExplanation = Boolean(q.explanation?.trim());
-  const isMcq = q.type === "MCQ";
-
-  const explanationDiagrams = useMemo(
-    () => (q.diagrams || []).filter((d) => d.target === "EXPLANATION"),
-    [q.diagrams]
-  );
-
-  const inlineMap = useMemo(() => {
-    const map = new Map<string, DiagramConfig>();
-    for (const d of explanationDiagrams) {
-      if (d.placement === "INLINE_PLACEHOLDER" && d.placeholderKey) {
-        map.set(d.placeholderKey.trim(), d);
-      }
-    }
-    return map;
-  }, [explanationDiagrams]);
-
-  const blockDiagrams = useMemo(
-    () =>
-      explanationDiagrams.filter(
-        (d) => !(d.placement === "INLINE_PLACEHOLDER" && d.placeholderKey)
-      ),
-    [explanationDiagrams]
-  );
-
-  const renderPlaceholder = (key: string) => {
-    const diag = inlineMap.get(key);
-    if (!diag) return null;
-    return (
-      <span className="block w-full">
-        <ExplanationDiagramBlock diagram={diag} />
-      </span>
-    );
-  };
-
-  const formattedExplanation = useMemo(
-    () => (hasExplanation ? formatMarkingExplanation(q.explanation || "") : ""),
-    [hasExplanation, q.explanation]
-  );
-
-  const formattedAnswerKey = useMemo(
-    () => (!isMcq ? formatMarkingExplanation(q.answerKey) : ""),
-    [isMcq, q.answerKey]
-  );
-
   return (
-    <div className="text-black leading-snug text-left">
-      <div className="flex items-start gap-[1.6mm]">
-        <span className="shrink-0 font-bold tabular-nums min-w-[5.5mm]">
-          {String(questionNumber).padStart(2, "0")}.
-        </span>
-        <div className="min-w-0 flex-1 space-y-[1.2mm]">
-          {isMcq ? (
-            <>
-              {hasExplanation && (
-                <div>
-                  <MathText
-                    text={formattedExplanation}
-                    renderPlaceholder={
-                      inlineMap.size > 0 ? renderPlaceholder : undefined
-                    }
-                  />
-                </div>
-              )}
-
-              {blockDiagrams.length > 0 && (
-                <div className="space-y-[1.2mm]">
-                  {blockDiagrams.map((d) => (
-                    <ExplanationDiagramBlock key={d.id} diagram={d} />
-                  ))}
-                </div>
-              )}
-
-              <div className="font-bold pt-[0.8mm]">
-                පිළිතුර - {effectiveAnswer}
-              </div>
-            </>
-          ) : (
-            <>
-              {hasExplanation ? (
-                <>
-                  <div>
-                    <MathText
-                      text={formattedExplanation}
-                      renderPlaceholder={
-                        inlineMap.size > 0 ? renderPlaceholder : undefined
-                      }
-                    />
-                  </div>
-                  {blockDiagrams.length > 0 && (
-                    <div className="space-y-[1.2mm]">
-                      {blockDiagrams.map((d) => (
-                        <ExplanationDiagramBlock key={d.id} diagram={d} />
-                      ))}
-                    </div>
-                  )}
-                  <div className="pt-[1mm] border-t border-black/20">
-                    <div className="font-bold text-[0.94em] mb-[0.5mm]">
-                      පිළිතුර:
-                    </div>
-                    <div className="font-semibold">
-                      <MathText
-                        text={formattedAnswerKey}
-                        renderPlaceholder={
-                          inlineMap.size > 0 ? renderPlaceholder : undefined
-                        }
-                      />
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <MathText
-                      text={formattedAnswerKey}
-                      renderPlaceholder={
-                        inlineMap.size > 0 ? renderPlaceholder : undefined
-                      }
-                    />
-                  </div>
-                  {blockDiagrams.length > 0 && (
-                    <div className="space-y-[1.2mm]">
-                      {blockDiagrams.map((d) => (
-                        <ExplanationDiagramBlock key={d.id} diagram={d} />
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+    <AnswerKeyItemRenderer
+      questionNumber={questionNumber}
+      type={q.type}
+      answerKey={effectiveAnswer}
+      explanation={q.explanation}
+      diagrams={q.diagrams}
+    />
   );
 }
 

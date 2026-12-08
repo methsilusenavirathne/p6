@@ -29,7 +29,9 @@ export interface DiagramConfig {
   alignment: DiagramAlignment;
   widthMm: number; // physical width in mm (aspect ratio locked)
   splitRatioPercent?: number; // for SIDE_BY_SIDE: e.g., 65 (65% text / 35% diagram)
-  optionsBesideDiagram?: boolean; // for SIDE_BY_SIDE MCQ: place options under text in left column
+  sidePosition?: "right" | "left"; // for SIDE_BY_SIDE: diagram on right or left of text
+  sideVerticalAlign?: "top" | "middle" | "bottom"; // for SIDE_BY_SIDE: diagram vertical alignment
+  optionsBesideDiagram?: boolean; // for SIDE_BY_SIDE: tuck MCQ options / answer line under text beside diagram
   optionsVerticalAlign?: "top" | "middle" | "bottom"; // vertical position of options in left column
   optionsTopGapMm?: number; // spacing between question text and options in left column
   marginTopMm: number;
@@ -159,7 +161,9 @@ export function createDefaultDiagram(
     placeholderKey: isExplanation ? `EXP_IMG_${index}` : `IMG_${index}`,
     alignment: "center",
     widthMm: isExplanation ? 65 : isMcq ? 70 : 85,
-    splitRatioPercent: 62,
+    splitRatioPercent: isExplanation ? 58 : 62,
+    sidePosition: "right",
+    sideVerticalAlign: "top",
     optionsBesideDiagram: true,
     optionsVerticalAlign: "top",
     optionsTopGapMm: 3,
@@ -237,6 +241,11 @@ export function normalizeDiagrams(raw: unknown): DiagramConfig[] {
       widthMm: typeof obj.widthMm === "number" ? obj.widthMm : 55,
       splitRatioPercent:
         typeof obj.splitRatioPercent === "number" ? obj.splitRatioPercent : 62,
+      sidePosition: obj.sidePosition === "left" ? "left" : "right",
+      sideVerticalAlign:
+        obj.sideVerticalAlign === "middle" || obj.sideVerticalAlign === "bottom"
+          ? obj.sideVerticalAlign
+          : "top",
       optionsBesideDiagram:
         typeof obj.optionsBesideDiagram === "boolean"
           ? obj.optionsBesideDiagram

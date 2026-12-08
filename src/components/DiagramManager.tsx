@@ -366,8 +366,16 @@ export function DiagramManager({
                       <span className="block font-medium text-ink mb-1.5">
                         Placement mode
                       </span>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                        {PLACEMENT_OPTIONS.map((opt) => (
+                      <div
+                        className={`grid gap-1.5 ${
+                          isExplanation
+                            ? "grid-cols-3"
+                            : "grid-cols-2 sm:grid-cols-4"
+                        }`}
+                      >
+                        {PLACEMENT_OPTIONS.filter(
+                          (opt) => !isExplanation || opt.value !== "FREE_BOX"
+                        ).map((opt) => (
                           <button
                             key={opt.value}
                             type="button"
@@ -375,10 +383,11 @@ export function DiagramManager({
                             onClick={() =>
                               updateDiagram(diag.id, { placement: opt.value })
                             }
-                            className={`rounded border px-2 py-1.5 text-center font-medium transition-colors duration-150 ${diag.placement === opt.value
+                            className={`rounded border px-2 py-1.5 text-center font-medium transition-colors duration-150 ${
+                              diag.placement === opt.value
                                 ? "border-ink bg-ink text-surface"
                                 : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
-                              }`}
+                            }`}
                           >
                             {opt.label}
                           </button>
@@ -419,24 +428,33 @@ export function DiagramManager({
                       </div>
                     )}
 
-                    {/* Side by side split ratio & MCQ options placement */}
+                    {/* Side by side split ratio & alignment controls */}
                     {diag.placement === "SIDE_BY_SIDE" && (
                       <div className="well p-3 space-y-3">
                         <div className="space-y-1.5">
                           <div className="flex justify-between font-medium text-ink-2 tabular-nums">
                             <span>
-                              Text column: {diag.splitRatioPercent ?? 62}%
+                              Text column:{" "}
+                              {diag.splitRatioPercent ??
+                                (isExplanation ? 58 : 62)}
+                              %
                             </span>
                             <span>
                               Diagram column:{" "}
-                              {100 - (diag.splitRatioPercent ?? 62)}%
+                              {100 -
+                                (diag.splitRatioPercent ??
+                                  (isExplanation ? 58 : 62))}
+                              %
                             </span>
                           </div>
                           <input
                             type="range"
                             min={35}
-                            max={80}
-                            value={diag.splitRatioPercent ?? 62}
+                            max={isExplanation ? 75 : 80}
+                            value={
+                              diag.splitRatioPercent ??
+                              (isExplanation ? 58 : 62)
+                            }
                             onChange={(e) =>
                               updateDiagram(diag.id, {
                                 splitRatioPercent: Number(e.target.value),
@@ -445,6 +463,114 @@ export function DiagramManager({
                             className="w-full accent-[var(--color-accent)]"
                           />
                         </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-rule">
+                          <div>
+                            <span className="block font-medium text-ink mb-1">
+                              Diagram side
+                            </span>
+                            <div className="grid grid-cols-2 gap-1">
+                              {(
+                                [
+                                  { val: "right", label: "Right of text" },
+                                  { val: "left", label: "Left of text" },
+                                ] as const
+                              ).map((side) => (
+                                <button
+                                  key={side.val}
+                                  type="button"
+                                  onClick={() =>
+                                    updateDiagram(diag.id, {
+                                      sidePosition: side.val,
+                                    })
+                                  }
+                                  className={`rounded border py-1 font-medium transition-colors duration-150 ${
+                                    (diag.sidePosition ?? "right") === side.val
+                                      ? "border-ink bg-ink text-surface"
+                                      : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                                  }`}
+                                >
+                                  {side.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {isExplanation && (
+                            <div>
+                              <span className="block font-medium text-ink mb-1">
+                                Diagram vertical align
+                              </span>
+                              <div className="grid grid-cols-3 gap-1">
+                                {(
+                                  [
+                                    { val: "top", label: "Top" },
+                                    { val: "middle", label: "Middle" },
+                                    { val: "bottom", label: "Bottom" },
+                                  ] as const
+                                ).map((a) => (
+                                  <button
+                                    key={a.val}
+                                    type="button"
+                                    onClick={() =>
+                                      updateDiagram(diag.id, {
+                                        sideVerticalAlign: a.val,
+                                      })
+                                    }
+                                    className={`rounded border py-1 font-medium transition-colors duration-150 ${
+                                      (diag.sideVerticalAlign ?? "top") ===
+                                      a.val
+                                        ? "border-ink bg-ink text-surface"
+                                        : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                                    }`}
+                                  >
+                                    {a.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {isExplanation && (
+                          <div className="pt-2 border-t border-rule">
+                            <span className="block font-medium text-ink mb-1">
+                              Final answer line position
+                            </span>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              {(
+                                [
+                                  {
+                                    val: true,
+                                    label: "Beside diagram (under text)",
+                                  },
+                                  {
+                                    val: false,
+                                    label: "Below diagram (full width)",
+                                  },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={String(opt.val)}
+                                  type="button"
+                                  onClick={() =>
+                                    updateDiagram(diag.id, {
+                                      optionsBesideDiagram: opt.val,
+                                    })
+                                  }
+                                  className={`rounded border px-2 py-1.5 font-medium transition-colors duration-150 ${
+                                    (diag.optionsBesideDiagram !== false) ===
+                                    opt.val
+                                      ? "border-ink bg-ink text-surface"
+                                      : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
 
                         {isMcq && !isExplanation && (
                           <div className="space-y-2.5 pt-2.5 border-t border-rule">

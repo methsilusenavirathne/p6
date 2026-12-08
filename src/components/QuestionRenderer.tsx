@@ -305,6 +305,8 @@ export const QuestionRenderer = memo(function QuestionRenderer({
             <div
               style={{
                 display: "flex",
+                flexDirection:
+                  firstSide.sidePosition === "left" ? "row-reverse" : "row",
                 alignItems: putOptionsBeside ? "stretch" : "flex-start",
                 gap: "2.5mm",
                 width: "100%",

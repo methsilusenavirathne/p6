@@ -32,6 +32,7 @@ import { PHYSICS_TOPICS } from "@/lib/topics";
 import { inferOptionColumns } from "@/lib/optionLayout";
 import type { DuplicateMatch } from "@/lib/similarity";
 import { QuestionRenderer } from "./QuestionRenderer";
+import { AnswerKeyItemRenderer } from "./AnswerKeyItemRenderer";
 import { DiagramManager, uploadImageFile } from "./DiagramManager";
 import { MathText } from "./MathText";
 import { ScaledPaperViewport } from "./ScaledPaperViewport";
@@ -869,87 +870,63 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
             </div>
           </ScaledPaperViewport>
 
-          {/* Live Answer Key and Explanation Preview */}
+          {/* Live 1:1 Answer Key & Marking Scheme Column Preview (87 mm) */}
           {(deferredAnswer.trim() ||
             deferredExplanation.trim() ||
             explanationDiagrams.length > 0) && (
-              <div className="panel p-4 space-y-2 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-muted">
-                    Answer key preview
-                  </span>
+              <div className="panel p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="font-medium text-ink">
+                      Answer key live preview
+                    </span>
+                    <span className="text-accent tabular-nums">
+                      87 mm marking column
+                    </span>
+                  </div>
                   {difficulty !== "STANDARD" && (
                     <span
                       className="rounded px-2 py-0.5 text-xs font-medium"
                       style={
                         difficulty === "VERY_HARD"
                           ? {
-                            backgroundColor: "var(--color-danger-bg)",
-                            color: "var(--color-danger)",
-                          }
+                              backgroundColor: "var(--color-danger-bg)",
+                              color: "var(--color-danger)",
+                            }
                           : {
-                            backgroundColor: "var(--color-warning-bg)",
-                            color: "var(--color-warning)",
-                          }
+                              backgroundColor: "var(--color-warning-bg)",
+                              color: "var(--color-warning)",
+                            }
                       }
                     >
                       {difficulty === "VERY_HARD" ? "Very hard" : "Hard"}
                     </span>
                   )}
                 </div>
-                {deferredAnswer.trim() && (
-                  <div className="font-medium text-ink font-sinhala">
-                    Answer:{" "}
-                    {isMcq ? (
-                      <span className="font-mono">({deferredAnswer.trim()})</span>
-                    ) : (
-                      <MathText text={deferredAnswer} inline />
-                    )}
+
+                <div className="overflow-x-auto rounded border border-rule bg-paper-2 p-3 flex justify-center">
+                  <div
+                    className={`exam-paper-surface bg-white p-[3mm] ${
+                      previewFont === "noto"
+                        ? "paper-font-noto"
+                        : "paper-font-abhaya"
+                    }`}
+                    style={{
+                      width: "87mm",
+                      fontSize: `${Math.min(previewFontSize, 10)}pt`,
+                      boxShadow: "var(--shadow-sheet)",
+                    }}
+                  >
+                    <AnswerKeyItemRenderer
+                      questionNumber={1}
+                      type={type}
+                      answerKey={deferredAnswer.trim() || "-"}
+                      explanation={deferredExplanation}
+                      diagrams={deferredDiagrams}
+                      showEditorGuides={showGuides}
+                    />
                   </div>
-                )}
-                {(deferredExplanation.trim() ||
-                  explanationDiagrams.length > 0) && (
-                    <div className="pt-2 border-t border-rule text-ink-2 font-sinhala space-y-2">
-                      <div className="font-sans text-xs font-medium text-muted">
-                        Explanation
-                      </div>
-                      {deferredExplanation.trim() && (
-                        <MathText text={deferredExplanation} />
-                      )}
-                      {explanationDiagrams.length > 0 && (
-                        <div className="space-y-2 pt-1">
-                          {explanationDiagrams.map((d) => (
-                            <div
-                              key={d.id}
-                              style={{
-                                display: "flex",
-                                justifyContent:
-                                  d.alignment === "left"
-                                    ? "flex-start"
-                                    : d.alignment === "right"
-                                      ? "flex-end"
-                                      : "center",
-                              }}
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={d.url}
-                                alt={d.placeholderKey || "Explanation diagram"}
-                                style={{
-                                  width: `${Math.min(d.widthMm, 82)}mm`,
-                                  maxWidth: "100%",
-                                  height: "auto",
-                                  mixBlendMode: d.multiplyBlend
-                                    ? "multiply"
-                                    : "normal",
-                                }}
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                </div>
               </div>
             )}
         </div>
