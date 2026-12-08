@@ -1,8 +1,23 @@
 "use client";
 
-import React, { useDeferredValue, useMemo, useRef, useState } from "react";
+import React, {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ImagePlus, Ruler, Save, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ExternalLink,
+  ImagePlus,
+  Ruler,
+  Save,
+  Trash2,
+} from "lucide-react";
 import {
   DEFAULT_MCQ_OPTIONS,
   type DiagramConfig,
@@ -15,6 +30,7 @@ import {
 } from "@/lib/types";
 import { PHYSICS_TOPICS } from "@/lib/topics";
 import { inferOptionColumns } from "@/lib/optionLayout";
+import type { DuplicateMatch } from "@/lib/similarity";
 import { QuestionRenderer } from "./QuestionRenderer";
 import { DiagramManager, uploadImageFile } from "./DiagramManager";
 import { MathText } from "./MathText";
@@ -76,9 +92,48 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
   const [uploadingOptionIdx, setUploadingOptionIdx] = useState<number | null>(
     null
   );
+  const [duplicateMatches, setDuplicateMatches] = useState<DuplicateMatch[]>(
+    []
+  );
 
   const isEdit = Boolean(initialQuestion?.id);
   const isMcq = type === "MCQ";
+
+  // Debounced live duplicate check against the existing question bank
+  useEffect(() => {
+    const trimmed = bodyText.trim();
+    if (trimmed.length < 18) {
+      setDuplicateMatches([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/questions/duplicates", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            bodyText: trimmed,
+            options: isMcq ? options : null,
+            excludeId: initialQuestion?.id,
+          }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const found: DuplicateMatch[] = data?.results?.single ?? [];
+        setDuplicateMatches(found);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+      }
+    }, 650);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [bodyText, options, isMcq, initialQuestion?.id]);
 
   // Defer live preview rendering so typing in textareas stays instantaneous
   const deferredBody = useDeferredValue(bodyText);
@@ -298,6 +353,76 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
         </div>
       )}
 
+      {duplicateMatches.length > 0 && (
+        <div
+          role="status"
+          className="mb-4 rounded border px-4 py-3 text-xs space-y-2"
+          style={{
+            borderColor: "var(--color-warning-rule)",
+            backgroundColor: "var(--color-warning-bg)",
+            color: "var(--color-warning)",
+          }}
+        >
+          <div className="flex items-center gap-2 font-semibold text-sm">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>
+              Possible duplicate detected ({duplicateMatches.length} similar{" "}
+              {duplicateMatches.length === 1 ? "question" : "questions"} already
+              in pool)
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {duplicateMatches.map((m) => (
+              <div
+                key={m.id}
+                className="flex flex-wrap items-start justify-between gap-2 rounded border border-rule bg-surface px-3 py-2 text-ink"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className="rounded px-1.5 py-0.5 font-semibold tabular-nums"
+                      style={{
+                        backgroundColor: "var(--color-warning-bg)",
+                        color: "var(--color-warning)",
+                      }}
+                    >
+                      {m.score === 100 ? "Exact match" : `${m.score}% similar`}
+                    </span>
+                    {m.sameValues && (
+                      <span className="rounded bg-paper-2 px-1.5 py-0.5 font-medium text-ink-2">
+                        Same values
+                      </span>
+                    )}
+                    {m.topic && (
+                      <span className="font-sinhala text-muted">{m.topic}</span>
+                    )}
+                    {m.usages.map((u) => (
+                      <span
+                        key={`${u.paperId}-${u.batch}`}
+                        className="rounded border border-rule bg-paper px-1.5 py-0.5 text-ink-2"
+                      >
+                        {u.paperTitle}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="font-sinhala text-ink-2 line-clamp-2">
+                    <MathText text={m.bodyText} />
+                  </div>
+                </div>
+                <Link
+                  href={`/questions/${m.id}/edit`}
+                  target="_blank"
+                  className="btn-secondary min-h-7 py-1 px-2 text-xs shrink-0"
+                >
+                  Open
+                  <ExternalLink className="h-3 w-3" />
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* 50/50 Split Screen */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT PANEL: Editor */}
@@ -362,11 +487,10 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
                     key={d.val}
                     type="button"
                     onClick={() => setDifficulty(d.val)}
-                    className={`min-h-9 rounded border text-xs font-medium transition-colors duration-150 ${
-                      difficulty === d.val
+                    className={`min-h-9 rounded border text-xs font-medium transition-colors duration-150 ${difficulty === d.val
                         ? "border-ink bg-ink text-surface"
                         : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
-                    }`}
+                      }`}
                   >
                     {d.label}
                   </button>
@@ -434,11 +558,10 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
                       key={col}
                       type="button"
                       onClick={() => setOptionColumns(col)}
-                      className={`rounded border px-2 py-1 font-mono text-xs font-medium transition-colors duration-150 ${
-                        optionColumns === col
+                      className={`rounded border px-2 py-1 font-mono text-xs font-medium transition-colors duration-150 ${optionColumns === col
                           ? "border-ink bg-ink text-surface"
                           : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
-                      }`}
+                        }`}
                     >
                       {col}
                     </button>
@@ -458,11 +581,10 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
                         type="button"
                         onClick={() => setAnswerKey(String(opt.index))}
                         aria-label={`Set option ${opt.index} as answer key`}
-                        className={`mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded border font-mono text-xs font-semibold transition-colors duration-150 ${
-                          isCorrect
+                        className={`mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded border font-mono text-xs font-semibold transition-colors duration-150 ${isCorrect
                             ? "border-[var(--color-success)] bg-[var(--color-success)] text-white"
                             : "border-rule-2 bg-surface text-ink-2 hover:border-ink"
-                        }`}
+                          }`}
                       >
                         {opt.index}
                       </button>
@@ -555,11 +677,10 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
                     key={num}
                     type="button"
                     onClick={() => setAnswerKey(num)}
-                    className={`min-h-9 rounded border font-mono text-sm font-semibold transition-colors duration-150 ${
-                      answerKey.trim() === num
+                    className={`min-h-9 rounded border font-mono text-sm font-semibold transition-colors duration-150 ${answerKey.trim() === num
                         ? "border-[var(--color-success)] bg-[var(--color-success)] text-white"
                         : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
-                    }`}
+                      }`}
                   >
                     ({num})
                   </button>
@@ -720,15 +841,13 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
             }
           >
             <div
-              className={`exam-paper-surface bg-white p-[3mm] ${
-                isMcq && previewWidthMm === 90
+              className={`exam-paper-surface bg-white p-[3mm] ${isMcq && previewWidthMm === 90
                   ? "a4-preview-mcq-col"
                   : "a4-preview-full-col"
-              } ${
-                previewFont === "noto"
+                } ${previewFont === "noto"
                   ? "paper-font-noto"
                   : "paper-font-abhaya"
-              }`}
+                }`}
               style={{
                 fontSize: `${previewFontSize}pt`,
                 width: isMcq ? `${previewWidthMm}mm` : "186mm",
@@ -754,85 +873,85 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
           {(deferredAnswer.trim() ||
             deferredExplanation.trim() ||
             explanationDiagrams.length > 0) && (
-            <div className="panel p-4 space-y-2 text-sm">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted">
-                  Answer key preview
-                </span>
-                {difficulty !== "STANDARD" && (
-                  <span
-                    className="rounded px-2 py-0.5 text-xs font-medium"
-                    style={
-                      difficulty === "VERY_HARD"
-                        ? {
+              <div className="panel p-4 space-y-2 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-muted">
+                    Answer key preview
+                  </span>
+                  {difficulty !== "STANDARD" && (
+                    <span
+                      className="rounded px-2 py-0.5 text-xs font-medium"
+                      style={
+                        difficulty === "VERY_HARD"
+                          ? {
                             backgroundColor: "var(--color-danger-bg)",
                             color: "var(--color-danger)",
                           }
-                        : {
+                          : {
                             backgroundColor: "var(--color-warning-bg)",
                             color: "var(--color-warning)",
                           }
-                    }
-                  >
-                    {difficulty === "VERY_HARD" ? "Very hard" : "Hard"}
-                  </span>
-                )}
-              </div>
-              {deferredAnswer.trim() && (
-                <div className="font-medium text-ink font-sinhala">
-                  Answer:{" "}
-                  {isMcq ? (
-                    <span className="font-mono">({deferredAnswer.trim()})</span>
-                  ) : (
-                    <MathText text={deferredAnswer} inline />
+                      }
+                    >
+                      {difficulty === "VERY_HARD" ? "Very hard" : "Hard"}
+                    </span>
                   )}
                 </div>
-              )}
-              {(deferredExplanation.trim() ||
-                explanationDiagrams.length > 0) && (
-                <div className="pt-2 border-t border-rule text-ink-2 font-sinhala space-y-2">
-                  <div className="font-sans text-xs font-medium text-muted">
-                    Explanation
+                {deferredAnswer.trim() && (
+                  <div className="font-medium text-ink font-sinhala">
+                    Answer:{" "}
+                    {isMcq ? (
+                      <span className="font-mono">({deferredAnswer.trim()})</span>
+                    ) : (
+                      <MathText text={deferredAnswer} inline />
+                    )}
                   </div>
-                  {deferredExplanation.trim() && (
-                    <MathText text={deferredExplanation} />
-                  )}
-                  {explanationDiagrams.length > 0 && (
-                    <div className="space-y-2 pt-1">
-                      {explanationDiagrams.map((d) => (
-                        <div
-                          key={d.id}
-                          style={{
-                            display: "flex",
-                            justifyContent:
-                              d.alignment === "left"
-                                ? "flex-start"
-                                : d.alignment === "right"
-                                  ? "flex-end"
-                                  : "center",
-                          }}
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={d.url}
-                            alt={d.placeholderKey || "Explanation diagram"}
-                            style={{
-                              width: `${Math.min(d.widthMm, 82)}mm`,
-                              maxWidth: "100%",
-                              height: "auto",
-                              mixBlendMode: d.multiplyBlend
-                                ? "multiply"
-                                : "normal",
-                            }}
-                          />
+                )}
+                {(deferredExplanation.trim() ||
+                  explanationDiagrams.length > 0) && (
+                    <div className="pt-2 border-t border-rule text-ink-2 font-sinhala space-y-2">
+                      <div className="font-sans text-xs font-medium text-muted">
+                        Explanation
+                      </div>
+                      {deferredExplanation.trim() && (
+                        <MathText text={deferredExplanation} />
+                      )}
+                      {explanationDiagrams.length > 0 && (
+                        <div className="space-y-2 pt-1">
+                          {explanationDiagrams.map((d) => (
+                            <div
+                              key={d.id}
+                              style={{
+                                display: "flex",
+                                justifyContent:
+                                  d.alignment === "left"
+                                    ? "flex-start"
+                                    : d.alignment === "right"
+                                      ? "flex-end"
+                                      : "center",
+                              }}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={d.url}
+                                alt={d.placeholderKey || "Explanation diagram"}
+                                style={{
+                                  width: `${Math.min(d.widthMm, 82)}mm`,
+                                  maxWidth: "100%",
+                                  height: "auto",
+                                  mixBlendMode: d.multiplyBlend
+                                    ? "multiply"
+                                    : "normal",
+                                }}
+                              />
+                            </div>
+                          ))}
                         </div>
-                      ))}
+                      )}
                     </div>
                   )}
-                </div>
-              )}
-            </div>
-          )}
+              </div>
+            )}
         </div>
       </div>
     </div>

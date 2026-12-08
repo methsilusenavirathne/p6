@@ -3,9 +3,11 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   Check,
   ClipboardCopy,
   Edit3,
+  ExternalLink,
   FileText,
   ImagePlus,
   Save,
@@ -25,6 +27,12 @@ import {
   type QuestionType,
 } from "@/lib/types";
 import { QUESTION_TYPE_SHORT } from "@/lib/topics";
+import {
+  compareFingerprints,
+  createQuestionFingerprint,
+  DUPLICATE_THRESHOLD,
+  type DuplicateMatch,
+} from "@/lib/similarity";
 import { QuestionRenderer } from "@/components/QuestionRenderer";
 import { uploadImageFile } from "@/components/DiagramManager";
 import { MathText } from "@/components/MathText";
@@ -38,10 +46,82 @@ export default function QuickImportPage() {
   const [savedCount, setSavedCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [checkingDuplicates, setCheckingDuplicates] = useState(false);
+  const [duplicatesByDraft, setDuplicatesByDraft] = useState<
+    Record<string, Array<DuplicateMatch & { inBatchIndex?: number }>>
+  >({});
+
+  const checkDraftDuplicates = async (parsed: ParsedQuestionDraft[]) => {
+    setCheckingDuplicates(true);
+    try {
+      const batchMap: Record<
+        string,
+        Array<DuplicateMatch & { inBatchIndex?: number }>
+      > = {};
+      const fps = parsed.map((d) =>
+        createQuestionFingerprint(
+          d.bodyText,
+          d.options ? d.options.map((o) => o.text).join(" ") : ""
+        )
+      );
+      for (let i = 0; i < parsed.length; i++) {
+        for (let j = 0; j < i; j++) {
+          const { score, sameValues } = compareFingerprints(fps[i], fps[j]);
+          if (score >= DUPLICATE_THRESHOLD) {
+            if (!batchMap[parsed[i].localId]) batchMap[parsed[i].localId] = [];
+            batchMap[parsed[i].localId].push({
+              id: `batch-${j}`,
+              bodyText: parsed[j].bodyText,
+              topic: parsed[j].topic,
+              type: parsed[j].type,
+              score,
+              sameValues,
+              usages: [],
+              inBatchIndex: j + 1,
+            });
+          }
+        }
+      }
+
+      const res = await fetch("/api/questions/duplicates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: parsed.map((d) => ({
+            key: d.localId,
+            bodyText: d.bodyText,
+            options: d.options,
+          })),
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const serverResults = (data?.results ?? {}) as Record<
+          string,
+          DuplicateMatch[]
+        >;
+        for (const d of parsed) {
+          const existing = serverResults[d.localId] ?? [];
+          if (existing.length > 0) {
+            batchMap[d.localId] = [
+              ...(batchMap[d.localId] ?? []),
+              ...existing,
+            ].sort((a, b) => b.score - a.score);
+          }
+        }
+      }
+      setDuplicatesByDraft(batchMap);
+    } catch {
+      // Non-blocking duplicate check
+    } finally {
+      setCheckingDuplicates(false);
+    }
+  };
 
   const handleParse = () => {
     setError(null);
     setSavedCount(null);
+    setDuplicatesByDraft({});
     const parsed = parseTaggedQuestions(rawText);
     if (parsed.length === 0) {
       setError(
@@ -50,6 +130,7 @@ export default function QuickImportPage() {
       return;
     }
     setDrafts(parsed);
+    void checkDraftDuplicates(parsed);
   };
 
   const handleCopyPrompt = async () => {
@@ -283,6 +364,30 @@ export default function QuickImportPage() {
             <div>
               <h2 className="text-base font-semibold text-ink tabular-nums">
                 Parsed questions ({drafts.length})
+                {checkingDuplicates && (
+                  <span className="ml-2 text-xs font-normal text-muted">
+                    Checking for duplicates…
+                  </span>
+                )}
+                {!checkingDuplicates &&
+                  drafts.some(
+                    (d) => (duplicatesByDraft[d.localId]?.length ?? 0) > 0
+                  ) && (
+                    <span
+                      className="ml-2 rounded px-2 py-0.5 text-xs font-medium"
+                      style={{
+                        backgroundColor: "var(--color-warning-bg)",
+                        color: "var(--color-warning)",
+                      }}
+                    >
+                      {
+                        drafts.filter(
+                          (d) => (duplicatesByDraft[d.localId]?.length ?? 0) > 0
+                        ).length
+                      }{" "}
+                      possible duplicate(s)
+                    </span>
+                  )}
               </h2>
               <p className="text-xs text-muted">
                 Click any diagram zone below and press Ctrl+V to paste a
@@ -336,13 +441,13 @@ export default function QuickImportPage() {
                           style={
                             card.difficulty === "VERY_HARD"
                               ? {
-                                  backgroundColor: "var(--color-danger-bg)",
-                                  color: "var(--color-danger)",
-                                }
+                                backgroundColor: "var(--color-danger-bg)",
+                                color: "var(--color-danger)",
+                              }
                               : {
-                                  backgroundColor: "var(--color-warning-bg)",
-                                  color: "var(--color-warning)",
-                                }
+                                backgroundColor: "var(--color-warning-bg)",
+                                color: "var(--color-warning)",
+                              }
                           }
                         >
                           {card.difficulty === "VERY_HARD"
@@ -389,6 +494,72 @@ export default function QuickImportPage() {
 
                   {/* Body */}
                   <div className="p-4 flex-1 space-y-3">
+                    {(duplicatesByDraft[card.localId]?.length ?? 0) > 0 && (
+                      <div
+                        className="rounded border px-3 py-2 text-xs space-y-1.5"
+                        style={{
+                          borderColor: "var(--color-warning-rule)",
+                          backgroundColor: "var(--color-warning-bg)",
+                          color: "var(--color-warning)",
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2 font-semibold">
+                          <span className="inline-flex items-center gap-1.5">
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                            Possible duplicate
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeDraft(card.localId)}
+                            className="underline underline-offset-2 font-medium"
+                          >
+                            Remove from import
+                          </button>
+                        </div>
+                        {duplicatesByDraft[card.localId]
+                          .slice(0, 2)
+                          .map((m) => (
+                            <div
+                              key={m.id}
+                              className="flex items-start justify-between gap-2 rounded border border-rule bg-surface px-2.5 py-1.5 text-ink"
+                            >
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-semibold tabular-nums">
+                                    {m.score === 100
+                                      ? "Exact match"
+                                      : `${m.score}% similar`}
+                                  </span>
+                                  {m.sameValues && (
+                                    <span className="rounded bg-paper-2 px-1 py-0.5 text-[11px] text-ink-2">
+                                      Same values
+                                    </span>
+                                  )}
+                                  {m.inBatchIndex !== undefined && (
+                                    <span className="text-muted">
+                                      Matches #{m.inBatchIndex} in this paste
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="font-sinhala text-ink-2 line-clamp-2">
+                                  <MathText text={m.bodyText} />
+                                </div>
+                              </div>
+                              {m.inBatchIndex === undefined && (
+                                <Link
+                                  href={`/questions/${m.id}/edit`}
+                                  target="_blank"
+                                  className="btn-ghost px-1.5 min-h-6 text-xs shrink-0"
+                                >
+                                  Open
+                                  <ExternalLink className="h-3 w-3" />
+                                </Link>
+                              )}
+                            </div>
+                          ))}
+                      </div>
+                    )}
+
                     {isEditing ? (
                       <div className="space-y-2.5 text-xs">
                         <div className="grid grid-cols-3 gap-2">
@@ -693,9 +864,9 @@ export default function QuickImportPage() {
                                     diagrams: d.diagrams.map((item) =>
                                       item.id === diag.id
                                         ? {
-                                            ...item,
-                                            widthMm: Number(e.target.value),
-                                          }
+                                          ...item,
+                                          widthMm: Number(e.target.value),
+                                        }
                                         : item
                                     ),
                                   }))
@@ -720,11 +891,10 @@ export default function QuickImportPage() {
                                         ),
                                       }))
                                     }
-                                    className={`rounded border px-1.5 py-0.5 text-[11px] tabular-nums transition-colors duration-150 ${
-                                      diag.widthMm === presetMm
+                                    className={`rounded border px-1.5 py-0.5 text-[11px] tabular-nums transition-colors duration-150 ${diag.widthMm === presetMm
                                         ? "border-ink bg-ink text-surface"
                                         : "border-rule bg-surface text-ink-2 hover:border-ink-2"
-                                    }`}
+                                      }`}
                                   >
                                     {presetMm}
                                   </button>

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   Edit3,
   Eye,
   Image as ImageIcon,
@@ -12,6 +13,11 @@ import {
 } from "lucide-react";
 import type { QuestionDTO } from "@/lib/types";
 import { QUESTION_TYPE_SHORT } from "@/lib/topics";
+import {
+  compareFingerprints,
+  createQuestionFingerprint,
+  DUPLICATE_THRESHOLD,
+} from "@/lib/similarity";
 import { QuestionRenderer } from "@/components/QuestionRenderer";
 import { MathText } from "@/components/MathText";
 
@@ -36,9 +42,55 @@ export function QuestionPoolClient({
   const [topicFilter, setTopicFilter] = useState("ALL");
   const [difficultyFilter, setDifficultyFilter] = useState("ALL");
   const [usageFilter, setUsageFilter] = useState("ALL");
+  const [duplicatesOnly, setDuplicatesOnly] = useState(false);
 
   const [previewQuestion, setPreviewQuestion] = useState<QuestionDTO | null>(
     null
+  );
+
+  // Detect duplicate / near-duplicate questions within the current pool
+  const duplicateInfoById = useMemo(() => {
+    const fps = questions.map((q) =>
+      createQuestionFingerprint(
+        q.bodyText,
+        q.options ? q.options.map((o) => o.text).join(" ") : ""
+      )
+    );
+    const map = new Map<
+      string,
+      { bestScore: number; sameValues: boolean; matchCount: number }
+    >();
+    for (let i = 0; i < questions.length; i++) {
+      for (let j = i + 1; j < questions.length; j++) {
+        const { score, sameValues } = compareFingerprints(fps[i], fps[j]);
+        if (score >= DUPLICATE_THRESHOLD) {
+          const idA = questions[i].id;
+          const idB = questions[j].id;
+          const prevA = map.get(idA);
+          map.set(idA, {
+            bestScore: Math.max(prevA?.bestScore ?? 0, score),
+            sameValues: Boolean(prevA?.sameValues || sameValues),
+            matchCount: (prevA?.matchCount ?? 0) + 1,
+          });
+          const prevB = map.get(idB);
+          map.set(idB, {
+            bestScore: Math.max(prevB?.bestScore ?? 0, score),
+            sameValues: Boolean(prevB?.sameValues || sameValues),
+            matchCount: (prevB?.matchCount ?? 0) + 1,
+          });
+        }
+      }
+    }
+    return map;
+  }, [questions]);
+
+  const duplicateQuestionCount = duplicateInfoById.size;
+  const displayedQuestions = useMemo(
+    () =>
+      duplicatesOnly
+        ? questions.filter((q) => duplicateInfoById.has(q.id))
+        : questions,
+    [duplicatesOnly, questions, duplicateInfoById]
   );
 
   const isFirstRender = useRef(true);
@@ -125,7 +177,17 @@ export function QuestionPoolClient({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setDuplicatesOnly((prev) => !prev)}
+            className={duplicatesOnly ? "btn-primary" : "btn-secondary"}
+          >
+            <AlertTriangle className="h-4 w-4" />
+            {duplicatesOnly
+              ? `Showing duplicates (${duplicateQuestionCount})`
+              : `Check duplicates (${duplicateQuestionCount})`}
+          </button>
           <Link href="/import" className="btn-secondary">
             Quick import
           </Link>
@@ -220,33 +282,65 @@ export function QuestionPoolClient({
             </div>
           ))}
         </div>
-      ) : questions.length === 0 ? (
+      ) : displayedQuestions.length === 0 ? (
         <div className="well p-10 text-center space-y-3">
           <p className="text-sm font-medium text-ink">
-            No questions match these filters.
+            {duplicatesOnly
+              ? "No duplicate or near-duplicate questions found."
+              : "No questions match these filters."}
           </p>
           <div className="flex justify-center gap-2">
-            <Link href="/import" className="btn-secondary">
-              Bulk import from Gemini
-            </Link>
-            <Link href="/questions/new" className="btn-primary">
-              Create question
-            </Link>
+            {duplicatesOnly ? (
+              <button
+                type="button"
+                onClick={() => setDuplicatesOnly(false)}
+                className="btn-secondary"
+              >
+                Show all questions
+              </button>
+            ) : (
+              <>
+                <Link href="/import" className="btn-secondary">
+                  Bulk import from Gemini
+                </Link>
+                <Link href="/questions/new" className="btn-primary">
+                  Create question
+                </Link>
+              </>
+            )}
           </div>
         </div>
       ) : (
         <div className="border-t border-ink divide-y divide-rule bg-surface">
-          {questions.map((q) => (
-            <article
-              key={q.id}
-              onClick={() => setPreviewQuestion(q)}
-              className="cursor-pointer px-4 py-4 hover:bg-paper-2/50 transition-colors duration-150 space-y-2.5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="rounded bg-paper-2 px-2 py-0.5 font-medium text-ink">
-                    {QUESTION_TYPE_SHORT[q.type] || q.type}
-                  </span>
+          {displayedQuestions.map((q) => {
+            const dupInfo = duplicateInfoById.get(q.id);
+            return (
+              <article
+                key={q.id}
+                onClick={() => setPreviewQuestion(q)}
+                className="cursor-pointer px-4 py-4 hover:bg-paper-2/50 transition-colors duration-150 space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="rounded bg-paper-2 px-2 py-0.5 font-medium text-ink">
+                      {QUESTION_TYPE_SHORT[q.type] || q.type}
+                    </span>
+
+                    {dupInfo && (
+                      <span
+                        className="inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium tabular-nums"
+                        style={{
+                          backgroundColor: "var(--color-warning-bg)",
+                          color: "var(--color-warning)",
+                        }}
+                      >
+                        <AlertTriangle className="h-3 w-3" />
+                        {dupInfo.bestScore === 100
+                          ? "Exact duplicate"
+                          : `${dupInfo.bestScore}% similar`}
+                        {dupInfo.sameValues ? ", same values" : ""}
+                      </span>
+                    )}
 
                   {q.topic && (
                     <span className="font-sinhala text-muted">{q.topic}</span>
@@ -368,8 +462,9 @@ export function QuestionPoolClient({
                   </span>
                 </div>
               </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
 
