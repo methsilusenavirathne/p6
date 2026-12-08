@@ -188,45 +188,107 @@ export const QuestionRenderer = memo(function QuestionRenderer({
       ? getOrderedMcqOptions(question.options, optionOrder)
       : [];
 
+  const putOptionsBeside =
+    sideDiagrams.length > 0 &&
+    question.type === "MCQ" &&
+    orderedOptions.length > 0 &&
+    firstSide?.optionsBesideDiagram !== false;
+
+  const optionsTopGapMm = putOptionsBeside
+    ? (firstSide?.optionsTopGapMm ?? 3)
+    : 2;
+  const optionsVerticalAlign = firstSide?.optionsVerticalAlign ?? "top";
+
   const optionCols = resolveEffectiveOptionColumns(
     question.optionColumns,
     orderedOptions,
     autoOptionColumns,
-    isNarrowColumn
+    isNarrowColumn || (putOptionsBeside && splitTextPct <= 68)
   );
   const optionGridStyle: React.CSSProperties =
     optionCols === 5
       ? {
-          display: "grid",
-          gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
-          gap: "1.5mm 2.5mm",
-        }
+        display: "grid",
+        gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+        gap: "1.5mm 2.5mm",
+      }
       : optionCols === 3
         ? {
-            display: "grid",
-            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-            gap: "1.4mm 3mm",
-          }
+          display: "grid",
+          gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+          gap: "1.4mm 3mm",
+        }
         : optionCols === 2
           ? {
-              display: "grid",
-              gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-              gap: "1.2mm 4mm",
-            }
+            display: "grid",
+            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+            gap: "1.2mm 4mm",
+          }
           : {
-              display: "flex",
-              flexDirection: "column",
-              gap: "1mm",
-            };
+            display: "flex",
+            flexDirection: "column",
+            gap: "1mm",
+          };
 
   const bodyBlock = (
-    <div className="exam-question-body min-w-0 flex-1">
+    <div className="exam-question-body min-w-0">
       <MathText
         text={question.bodyText}
         renderPlaceholder={inlineMap.size > 0 ? renderPlaceholder : undefined}
       />
     </div>
   );
+
+  const optionsBlock =
+    question.type === "MCQ" && orderedOptions.length > 0 ? (
+      <div
+        style={{
+          marginTop:
+            putOptionsBeside && optionsVerticalAlign === "middle"
+              ? "auto"
+              : putOptionsBeside && optionsVerticalAlign === "bottom"
+                ? "auto"
+                : `${optionsTopGapMm}mm`,
+          marginBottom:
+            putOptionsBeside && optionsVerticalAlign === "middle"
+              ? "auto"
+              : undefined,
+          paddingTop:
+            putOptionsBeside && optionsVerticalAlign !== "top"
+              ? `${optionsTopGapMm}mm`
+              : undefined,
+          ...optionGridStyle,
+        }}
+      >
+        {orderedOptions.map((opt, displayIdx) => (
+          <div
+            key={opt.index}
+            className="flex items-start gap-[1.4mm] min-w-0"
+          >
+            <span className="shrink-0 tabular-nums">({displayIdx + 1})</span>
+            <div className="min-w-0 flex-1">
+              {opt.text && <MathText text={opt.text} inline />}
+              {opt.diagramUrl && (
+                <div className="mt-[1mm]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={opt.diagramUrl}
+                    alt={`Option ${displayIdx + 1}`}
+                    style={{
+                      maxWidth: "100%",
+                      maxHeight: optionCols === 5 ? "18mm" : "28mm",
+                      width: "auto",
+                      height: "auto",
+                      mixBlendMode: "multiply",
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    ) : null;
 
   return (
     <div className={`exam-question-block text-black ${className}`}>
@@ -243,13 +305,21 @@ export const QuestionRenderer = memo(function QuestionRenderer({
             <div
               style={{
                 display: "flex",
-                alignItems: "flex-start",
+                alignItems: putOptionsBeside ? "stretch" : "flex-start",
                 gap: "2.5mm",
                 width: "100%",
               }}
             >
-              <div style={{ width: `${splitTextPct}%`, minWidth: 0 }}>
+              <div
+                style={{
+                  width: `${splitTextPct}%`,
+                  minWidth: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                }}
+              >
                 {bodyBlock}
+                {putOptionsBeside && optionsBlock}
               </div>
               <div
                 style={{
@@ -309,40 +379,8 @@ export const QuestionRenderer = memo(function QuestionRenderer({
             />
           ))}
 
-          {/* MCQ Options */}
-          {question.type === "MCQ" && orderedOptions.length > 0 && (
-            <div style={{ marginTop: "2mm", ...optionGridStyle }}>
-              {orderedOptions.map((opt, displayIdx) => (
-                <div
-                  key={opt.index}
-                  className="flex items-start gap-[1.4mm] min-w-0"
-                >
-                  <span className="shrink-0 tabular-nums">
-                    ({displayIdx + 1})
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    {opt.text && <MathText text={opt.text} inline />}
-                    {opt.diagramUrl && (
-                      <div className="mt-[1mm]">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={opt.diagramUrl}
-                          alt={`Option ${displayIdx + 1}`}
-                          style={{
-                            maxWidth: "100%",
-                            maxHeight: optionCols === 5 ? "18mm" : "28mm",
-                            width: "auto",
-                            height: "auto",
-                            mixBlendMode: "multiply",
-                          }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          {/* MCQ Options (full-width below when not placed beside side diagram) */}
+          {!putOptionsBeside && optionsBlock}
         </div>
       </div>
     </div>

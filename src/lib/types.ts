@@ -29,6 +29,9 @@ export interface DiagramConfig {
   alignment: DiagramAlignment;
   widthMm: number; // physical width in mm (aspect ratio locked)
   splitRatioPercent?: number; // for SIDE_BY_SIDE: e.g., 65 (65% text / 35% diagram)
+  optionsBesideDiagram?: boolean; // for SIDE_BY_SIDE MCQ: place options under text in left column
+  optionsVerticalAlign?: "top" | "middle" | "bottom"; // vertical position of options in left column
+  optionsTopGapMm?: number; // spacing between question text and options in left column
   marginTopMm: number;
   marginBottomMm: number;
   marginLeftMm: number;
@@ -157,6 +160,9 @@ export function createDefaultDiagram(
     alignment: "center",
     widthMm: isExplanation ? 65 : isMcq ? 70 : 85,
     splitRatioPercent: 62,
+    optionsBesideDiagram: true,
+    optionsVerticalAlign: "top",
+    optionsTopGapMm: 3,
     marginTopMm: 2,
     marginBottomMm: 2,
     marginLeftMm: 0,
@@ -213,9 +219,9 @@ export function normalizeDiagrams(raw: unknown): DiagramConfig[] {
       target: obj.target === "EXPLANATION" ? "EXPLANATION" : "QUESTION",
       placement:
         obj.placement === "BELOW_TEXT" ||
-        obj.placement === "SIDE_BY_SIDE" ||
-        obj.placement === "INLINE_PLACEHOLDER" ||
-        obj.placement === "FREE_BOX"
+          obj.placement === "SIDE_BY_SIDE" ||
+          obj.placement === "INLINE_PLACEHOLDER" ||
+          obj.placement === "FREE_BOX"
           ? obj.placement
           : "BELOW_TEXT",
       placeholderKey:
@@ -224,13 +230,24 @@ export function normalizeDiagrams(raw: unknown): DiagramConfig[] {
           : `IMG_${idx + 1}`,
       alignment:
         obj.alignment === "left" ||
-        obj.alignment === "center" ||
-        obj.alignment === "right"
+          obj.alignment === "center" ||
+          obj.alignment === "right"
           ? obj.alignment
           : "center",
       widthMm: typeof obj.widthMm === "number" ? obj.widthMm : 55,
       splitRatioPercent:
         typeof obj.splitRatioPercent === "number" ? obj.splitRatioPercent : 62,
+      optionsBesideDiagram:
+        typeof obj.optionsBesideDiagram === "boolean"
+          ? obj.optionsBesideDiagram
+          : true,
+      optionsVerticalAlign:
+        obj.optionsVerticalAlign === "middle" ||
+        obj.optionsVerticalAlign === "bottom"
+          ? obj.optionsVerticalAlign
+          : "top",
+      optionsTopGapMm:
+        typeof obj.optionsTopGapMm === "number" ? obj.optionsTopGapMm : 3,
       marginTopMm: typeof obj.marginTopMm === "number" ? obj.marginTopMm : 2,
       marginBottomMm:
         typeof obj.marginBottomMm === "number" ? obj.marginBottomMm : 2,
@@ -322,8 +339,8 @@ export function normalizeLayoutConfig(raw: unknown): PaperLayoutConfig {
   return {
     spacing:
       obj.spacing === "compact" ||
-      obj.spacing === "normal" ||
-      obj.spacing === "airy"
+        obj.spacing === "normal" ||
+        obj.spacing === "airy"
         ? obj.spacing
         : defaults.spacing,
     fontFamily:
@@ -332,8 +349,8 @@ export function normalizeLayoutConfig(raw: unknown): PaperLayoutConfig {
         : defaults.fontFamily,
     fontSizePt:
       typeof obj.fontSizePt === "number" &&
-      obj.fontSizePt >= 7 &&
-      obj.fontSizePt <= 16
+        obj.fontSizePt >= 7 &&
+        obj.fontSizePt <= 16
         ? obj.fontSizePt
         : defaults.fontSizePt,
     columnCount: obj.columnCount === 2 ? 2 : 1,

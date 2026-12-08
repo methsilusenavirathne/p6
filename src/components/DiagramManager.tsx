@@ -56,27 +56,27 @@ const PLACEMENT_OPTIONS: Array<{
   label: string;
   hint: string;
 }> = [
-  {
-    value: "BELOW_TEXT",
-    label: "Below text",
-    hint: "Placed cleanly underneath the question body",
-  },
-  {
-    value: "SIDE_BY_SIDE",
-    label: "Side by side",
-    hint: "Fixed text and diagram column split with no wrapping",
-  },
-  {
-    value: "INLINE_PLACEHOLDER",
-    label: "Inline tag",
-    hint: "Renders inside the body wherever [IMG_1] appears",
-  },
-  {
-    value: "FREE_BOX",
-    label: "Free box",
-    hint: "Exact X and Y millimeter position inside a fixed height container",
-  },
-];
+    {
+      value: "BELOW_TEXT",
+      label: "Below text",
+      hint: "Placed cleanly underneath the question body",
+    },
+    {
+      value: "SIDE_BY_SIDE",
+      label: "Side by side",
+      hint: "Fixed text and diagram column split with no wrapping",
+    },
+    {
+      value: "INLINE_PLACEHOLDER",
+      label: "Inline tag",
+      hint: "Renders inside the body wherever [IMG_1] appears",
+    },
+    {
+      value: "FREE_BOX",
+      label: "Free box",
+      hint: "Exact X and Y millimeter position inside a fixed height container",
+    },
+  ];
 
 const PLACEMENT_NAMES: Record<DiagramPlacement, string> = {
   BELOW_TEXT: "Below text",
@@ -207,11 +207,10 @@ export function DiagramManager({
             handleFiles(e.dataTransfer.files);
           }
         }}
-        className={`rounded border border-dashed p-3.5 transition-colors duration-200 ${
-          dragOver
+        className={`rounded border border-dashed p-3.5 transition-colors duration-200 ${dragOver
             ? "border-accent bg-accent-subtle/40"
             : "border-rule-2 bg-paper hover:border-ink-2"
-        }`}
+          }`}
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -376,11 +375,10 @@ export function DiagramManager({
                             onClick={() =>
                               updateDiagram(diag.id, { placement: opt.value })
                             }
-                            className={`rounded border px-2 py-1.5 text-center font-medium transition-colors duration-150 ${
-                              diag.placement === opt.value
+                            className={`rounded border px-2 py-1.5 text-center font-medium transition-colors duration-150 ${diag.placement === opt.value
                                 ? "border-ink bg-ink text-surface"
                                 : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
-                            }`}
+                              }`}
                           >
                             {opt.label}
                           </button>
@@ -421,30 +419,132 @@ export function DiagramManager({
                       </div>
                     )}
 
-                    {/* Side by side split ratio */}
+                    {/* Side by side split ratio & MCQ options placement */}
                     {diag.placement === "SIDE_BY_SIDE" && (
-                      <div className="well p-3 space-y-1.5">
-                        <div className="flex justify-between font-medium text-ink-2 tabular-nums">
-                          <span>
-                            Text column: {diag.splitRatioPercent ?? 62}%
-                          </span>
-                          <span>
-                            Diagram column:{" "}
-                            {100 - (diag.splitRatioPercent ?? 62)}%
-                          </span>
+                      <div className="well p-3 space-y-3">
+                        <div className="space-y-1.5">
+                          <div className="flex justify-between font-medium text-ink-2 tabular-nums">
+                            <span>
+                              Text column: {diag.splitRatioPercent ?? 62}%
+                            </span>
+                            <span>
+                              Diagram column:{" "}
+                              {100 - (diag.splitRatioPercent ?? 62)}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={35}
+                            max={80}
+                            value={diag.splitRatioPercent ?? 62}
+                            onChange={(e) =>
+                              updateDiagram(diag.id, {
+                                splitRatioPercent: Number(e.target.value),
+                              })
+                            }
+                            className="w-full accent-[var(--color-accent)]"
+                          />
                         </div>
-                        <input
-                          type="range"
-                          min={35}
-                          max={80}
-                          value={diag.splitRatioPercent ?? 62}
-                          onChange={(e) =>
-                            updateDiagram(diag.id, {
-                              splitRatioPercent: Number(e.target.value),
-                            })
-                          }
-                          className="w-full accent-[var(--color-accent)]"
-                        />
+
+                        {isMcq && !isExplanation && (
+                          <div className="space-y-2.5 pt-2.5 border-t border-rule">
+                            <div>
+                              <span className="block font-medium text-ink mb-1">
+                                MCQ answers position
+                              </span>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                {(
+                                  [
+                                    {
+                                      val: true,
+                                      label: "Beside diagram (under text)",
+                                    },
+                                    {
+                                      val: false,
+                                      label: "Below diagram (full width)",
+                                    },
+                                  ] as const
+                                ).map((opt) => (
+                                  <button
+                                    key={String(opt.val)}
+                                    type="button"
+                                    onClick={() =>
+                                      updateDiagram(diag.id, {
+                                        optionsBesideDiagram: opt.val,
+                                      })
+                                    }
+                                    className={`rounded border px-2 py-1.5 font-medium transition-colors duration-150 ${
+                                      (diag.optionsBesideDiagram !== false) ===
+                                      opt.val
+                                        ? "border-ink bg-ink text-surface"
+                                        : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+
+                            {diag.optionsBesideDiagram !== false && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                  <span className="block font-medium text-ink mb-1">
+                                    Answer vertical align
+                                  </span>
+                                  <div className="grid grid-cols-3 gap-1">
+                                    {(
+                                      [
+                                        { val: "top", label: "Top" },
+                                        { val: "middle", label: "Middle" },
+                                        { val: "bottom", label: "Bottom" },
+                                      ] as const
+                                    ).map((a) => (
+                                      <button
+                                        key={a.val}
+                                        type="button"
+                                        onClick={() =>
+                                          updateDiagram(diag.id, {
+                                            optionsVerticalAlign: a.val,
+                                          })
+                                        }
+                                        className={`rounded border py-1 font-medium transition-colors duration-150 ${
+                                          (diag.optionsVerticalAlign ??
+                                            "top") === a.val
+                                            ? "border-ink bg-ink text-surface"
+                                            : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                                        }`}
+                                      >
+                                        {a.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <div className="flex justify-between font-medium text-ink mb-1 tabular-nums">
+                                    <span>Gap above answers</span>
+                                    <span className="text-muted">
+                                      {diag.optionsTopGapMm ?? 3} mm
+                                    </span>
+                                  </div>
+                                  <input
+                                    type="range"
+                                    min={1}
+                                    max={20}
+                                    value={diag.optionsTopGapMm ?? 3}
+                                    onChange={(e) =>
+                                      updateDiagram(diag.id, {
+                                        optionsTopGapMm: Number(e.target.value),
+                                      })
+                                    }
+                                    className="w-full accent-[var(--color-accent)]"
+                                  />
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -547,11 +647,10 @@ export function DiagramManager({
                               onClick={() =>
                                 updateDiagram(diag.id, { widthMm: presetMm })
                               }
-                              className={`rounded border px-1.5 py-0.5 text-[11px] tabular-nums transition-colors duration-150 ${
-                                diag.widthMm === presetMm
+                              className={`rounded border px-1.5 py-0.5 text-[11px] tabular-nums transition-colors duration-150 ${diag.widthMm === presetMm
                                   ? "border-ink bg-ink text-surface"
                                   : "border-rule bg-paper text-ink-2 hover:border-ink-2"
-                              }`}
+                                }`}
                             >
                               {presetMm}mm
                             </button>
@@ -585,11 +684,10 @@ export function DiagramManager({
                               onClick={() =>
                                 updateDiagram(diag.id, { alignment: val })
                               }
-                              className={`flex items-center justify-center gap-1 rounded border py-1.5 font-medium transition-colors duration-150 ${
-                                diag.alignment === val
+                              className={`flex items-center justify-center gap-1 rounded border py-1.5 font-medium transition-colors duration-150 ${diag.alignment === val
                                   ? "border-ink bg-ink text-surface"
                                   : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
-                              }`}
+                                }`}
                             >
                               <Icon className="h-3.5 w-3.5" />
                               {label}
