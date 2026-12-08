@@ -96,7 +96,7 @@ export const PaperDocument = memo(function PaperDocument({
 
   const useTwoColumns = layoutConfig.columnCount === 2;
   const enableVerticalJustify = layoutConfig.verticalJustify !== false;
-  const autoOptionColumns = layoutConfig.autoOptionColumns !== false;
+  const autoOptionColumns = layoutConfig.autoOptionColumns === true;
   const baseGapMm = getBaseGapMm(layoutConfig.spacing);
 
   const rulerRef = useRef<HTMLDivElement>(null);

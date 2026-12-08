@@ -1084,7 +1084,7 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
                   <label className="flex items-center gap-2 text-ink cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={layoutConfig.autoOptionColumns !== false}
+                      checked={layoutConfig.autoOptionColumns === true}
                       onChange={(e) =>
                         setLayoutConfig((prev) => ({
                           ...prev,
@@ -1094,7 +1094,7 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
                       className="rounded-sm border-rule-2 accent-[var(--color-accent)]"
                     />
                     <span>
-                      Auto-fit MCQ options horizontally (saves space)
+                      Override 1-column MCQs to compact horizontal rows
                     </span>
                   </label>
                 </div>

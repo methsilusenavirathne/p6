@@ -140,7 +140,7 @@ export const DEFAULT_LAYOUT_CONFIG = (): PaperLayoutConfig => ({
   columnCount: 1,
   justifyText: true,
   verticalJustify: true,
-  autoOptionColumns: true,
+  autoOptionColumns: false,
   shuffleOptions: false,
 });
 
@@ -361,7 +361,7 @@ export function normalizeLayoutConfig(raw: unknown): PaperLayoutConfig {
     autoOptionColumns:
       typeof obj.autoOptionColumns === "boolean"
         ? obj.autoOptionColumns
-        : true,
+        : false,
     shuffleOptions:
       typeof obj.shuffleOptions === "boolean" ? obj.shuffleOptions : false,
   };
