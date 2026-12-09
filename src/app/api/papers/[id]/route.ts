@@ -80,47 +80,64 @@ export async function PUT(
       ? body.questions
       : [];
 
-    const updated = await prisma.$transaction(async (tx) => {
-      await tx.paperQuestion.deleteMany({ where: { paperId: id } });
+    // Avoid interactive prisma.$transaction(async (tx) => ...) because
+    // Cloudflare D1 (@prisma/adapter-d1) does not support interactive transactions.
+    const existingPaper = await prisma.paper.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!existingPaper) {
+      return NextResponse.json({ error: "Paper not found." }, { status: 404 });
+    }
 
-      return tx.paper.update({
-        where: { id },
+    await prisma.paperQuestion.deleteMany({ where: { paperId: id } });
+
+    await prisma.paper.update({
+      where: { id },
+      data: {
+        title,
+        batch,
+        paperType,
+        headerConfigJson: body.headerConfig as Prisma.InputJsonValue,
+        layoutConfigJson: body.layoutConfig as Prisma.InputJsonValue,
+      },
+    });
+
+    for (let idx = 0; idx < items.length; idx++) {
+      const item = items[idx];
+      await prisma.paperQuestion.create({
         data: {
-          title,
-          batch,
-          paperType,
-          headerConfigJson: body.headerConfig as Prisma.InputJsonValue,
-          layoutConfigJson: body.layoutConfig as Prisma.InputJsonValue,
-          questions: {
-            create: items.map((item, idx) => ({
-              questionId: item.questionId,
-              orderIndex: idx + 1,
-              manualBreakBefore: VALID_BREAKS.has(item.manualBreakBefore || "")
-                ? (item.manualBreakBefore as ManualBreak)
-                : "NONE",
-              optionOrderJson: Array.isArray(item.optionOrder)
-                ? (item.optionOrder as Prisma.InputJsonValue)
-                : undefined,
-            })),
-          },
+          paperId: id,
+          questionId: item.questionId,
+          orderIndex: idx + 1,
+          manualBreakBefore: VALID_BREAKS.has(item.manualBreakBefore || "")
+            ? (item.manualBreakBefore as ManualBreak)
+            : "NONE",
+          optionOrderJson: Array.isArray(item.optionOrder)
+            ? (item.optionOrder as Prisma.InputJsonValue)
+            : undefined,
         },
-        include: {
-          questions: {
-            include: {
-              question: {
-                include: {
-                  paperItems: {
-                    include: {
-                      paper: { select: { id: true, title: true, batch: true } },
-                    },
+      });
+    }
+
+    const updated = await prisma.paper.findUniqueOrThrow({
+      where: { id },
+      include: {
+        questions: {
+          include: {
+            question: {
+              include: {
+                paperItems: {
+                  include: {
+                    paper: { select: { id: true, title: true, batch: true } },
                   },
                 },
               },
             },
-            orderBy: { orderIndex: "asc" },
           },
+          orderBy: { orderIndex: "asc" },
         },
-      });
+      },
     });
 
     return NextResponse.json({ paper: serializePaper(updated) });
