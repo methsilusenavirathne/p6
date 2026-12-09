@@ -16,14 +16,18 @@ import {
   Check,
   Columns,
   Download,
+  Edit3,
+  Eye,
   GripVertical,
   KeyRound,
   Printer,
+  RefreshCw,
   RotateCcw,
   Save,
   Search,
   Shuffle,
   Trash2,
+  X,
 } from "lucide-react";
 import { exportPagesToPdf } from "@/lib/pdfExport";
 import {
@@ -42,6 +46,7 @@ import {
 } from "@/lib/types";
 import { QUESTION_TYPE_SHORT } from "@/lib/topics";
 import { PaperDocument } from "./PaperDocument";
+import { QuestionRenderer } from "./QuestionRenderer";
 import { MathText } from "./MathText";
 import { ScaledPaperViewport } from "./ScaledPaperViewport";
 
@@ -103,6 +108,55 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
   const [exportingPdf, setExportingPdf] = useState(false);
   const [pdfProgress, setPdfProgress] = useState<string | null>(null);
   const previewContainerRef = useRef<HTMLDivElement>(null);
+  const [previewQuestion, setPreviewQuestion] = useState<QuestionDTO | null>(
+    null
+  );
+  const [refreshingQuestionId, setRefreshingQuestionId] = useState<
+    string | null
+  >(null);
+  const pendingEditIdRef = useRef<string | null>(null);
+
+  const refreshQuestionById = useCallback(async (questionId: string) => {
+    setRefreshingQuestionId(questionId);
+    try {
+      const res = await fetch(`/api/questions/${questionId}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const updated = data?.question as QuestionDTO | undefined;
+      if (!updated) return;
+
+      setPool((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
+      setItems((prev) =>
+        prev.map((it) =>
+          it.questionId === updated.id ? { ...it, question: updated } : it
+        )
+      );
+      setPreviewQuestion((prev) =>
+        prev && prev.id === updated.id ? updated : prev
+      );
+      setSavedNotice("Synced edited question.");
+      setTimeout(() => setSavedNotice(null), 2500);
+    } catch {
+      // Non-blocking refresh
+    } finally {
+      setRefreshingQuestionId(null);
+    }
+  }, []);
+
+  // Automatically sync a question back into the live paper preview when returning from Studio tab
+  useEffect(() => {
+    const onFocus = () => {
+      const editedId = pendingEditIdRef.current;
+      if (editedId) {
+        pendingEditIdRef.current = null;
+        void refreshQuestionById(editedId);
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refreshQuestionById]);
 
   const handleDownloadPdf = async () => {
     setError(null);
@@ -563,26 +617,54 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
                             )}
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              isAdded
-                                ? removeQuestionAt(
-                                    items.findIndex((i) => i.questionId === q.id)
-                                  )
-                                : addQuestionToPaper(q)
-                            }
-                            className={`shrink-0 rounded border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
-                              isAdded
-                                ? "border-ink bg-ink text-surface"
-                                : "border-rule-2 bg-surface text-ink hover:border-ink"
-                            }`}
-                          >
-                            {isAdded ? "Added" : "Add"}
-                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewQuestion(q)}
+                              title="Preview question"
+                              aria-label="Preview question"
+                              className="btn-ghost px-1.5 min-h-7 text-xs"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                            </button>
+                            <Link
+                              href={`/questions/${q.id}/edit`}
+                              target="_blank"
+                              onClick={() => {
+                                pendingEditIdRef.current = q.id;
+                              }}
+                              title="Edit in studio (opens new tab and auto-syncs on return)"
+                              aria-label="Edit question in studio"
+                              className="btn-ghost px-1.5 min-h-7 text-xs"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                isAdded
+                                  ? removeQuestionAt(
+                                      items.findIndex(
+                                        (i) => i.questionId === q.id
+                                      )
+                                    )
+                                  : addQuestionToPaper(q)
+                              }
+                              className={`shrink-0 rounded border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
+                                isAdded
+                                  ? "border-ink bg-ink text-surface"
+                                  : "border-rule-2 bg-surface text-ink hover:border-ink"
+                              }`}
+                            >
+                              {isAdded ? "Added" : "Add"}
+                            </button>
+                          </div>
                         </div>
 
-                        <div className="font-sinhala text-ink line-clamp-2 leading-snug">
+                        <div
+                          onClick={() => setPreviewQuestion(q)}
+                          className="cursor-pointer font-sinhala text-ink line-clamp-2 leading-snug hover:text-accent transition-colors duration-150"
+                        >
                           <MathText text={q.bodyText} />
                         </div>
 
@@ -737,11 +819,14 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
                             )}
                           </div>
 
-                          <div className="font-sinhala text-ink-2 line-clamp-2">
+                          <div
+                            onClick={() => setPreviewQuestion(item.question)}
+                            className="cursor-pointer font-sinhala text-ink-2 line-clamp-2 hover:text-ink transition-colors duration-150"
+                          >
                             <MathText text={item.question.bodyText} />
                           </div>
 
-                          <div className="pt-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                             <button
                               type="button"
                               onClick={() => cycleManualBreak(idx)}
@@ -774,6 +859,27 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
                                   ? "Column break before"
                                   : "Page break before"}
                             </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setPreviewQuestion(item.question)}
+                              className="inline-flex items-center gap-1 rounded border border-rule bg-surface px-2 py-0.5 text-xs font-medium text-ink-2 hover:border-ink hover:text-ink transition-colors duration-150"
+                            >
+                              <Eye className="h-3 w-3" />
+                              Preview
+                            </button>
+
+                            <Link
+                              href={`/questions/${item.questionId}/edit`}
+                              target="_blank"
+                              onClick={() => {
+                                pendingEditIdRef.current = item.questionId;
+                              }}
+                              className="inline-flex items-center gap-1 rounded border border-rule bg-surface px-2 py-0.5 text-xs font-medium text-ink-2 hover:border-ink hover:text-ink transition-colors duration-150"
+                            >
+                              <Edit3 className="h-3 w-3" />
+                              Edit in studio
+                            </Link>
                           </div>
                         </div>
 
@@ -1135,6 +1241,181 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
           </ScaledPaperViewport>
         </div>
       </div>
+
+      {/* Quick Question Preview & Edit-in-Studio Modal */}
+      {previewQuestion && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setPreviewQuestion(null)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-md border border-rule-2 bg-surface"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-paper px-5 py-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="rounded bg-paper-2 px-2 py-0.5 font-medium text-ink">
+                  {QUESTION_TYPE_SHORT[previewQuestion.type] ||
+                    previewQuestion.type}
+                </span>
+                {previewQuestion.topic && (
+                  <span className="font-sinhala text-muted">
+                    {previewQuestion.topic}
+                  </span>
+                )}
+                {previewQuestion.difficulty === "HARD" && (
+                  <span
+                    className="rounded px-2 py-0.5 font-medium"
+                    style={{
+                      backgroundColor: "var(--color-warning-bg)",
+                      color: "var(--color-warning)",
+                    }}
+                  >
+                    Hard
+                  </span>
+                )}
+                {previewQuestion.difficulty === "VERY_HARD" && (
+                  <span
+                    className="rounded px-2 py-0.5 font-medium"
+                    style={{
+                      backgroundColor: "var(--color-danger-bg)",
+                      color: "var(--color-danger)",
+                    }}
+                  >
+                    Very hard
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={refreshingQuestionId === previewQuestion.id}
+                  onClick={() => refreshQuestionById(previewQuestion.id)}
+                  className="btn-secondary min-h-8 py-1 text-xs"
+                  title="Reload latest saved layout from Studio"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${
+                      refreshingQuestionId === previewQuestion.id
+                        ? "animate-spin"
+                        : ""
+                    }`}
+                  />
+                  Refresh
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedIds.has(previewQuestion.id)) {
+                      removeQuestionAt(
+                        items.findIndex(
+                          (i) => i.questionId === previewQuestion.id
+                        )
+                      );
+                    } else {
+                      addQuestionToPaper(previewQuestion);
+                    }
+                  }}
+                  className="btn-secondary min-h-8 py-1 text-xs"
+                >
+                  {selectedIds.has(previewQuestion.id)
+                    ? "Remove from paper"
+                    : "Add to paper"}
+                </button>
+
+                <Link
+                  href={`/questions/${previewQuestion.id}/edit`}
+                  target="_blank"
+                  onClick={() => {
+                    pendingEditIdRef.current = previewQuestion.id;
+                  }}
+                  className="btn-primary min-h-8 py-1 text-xs"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  Edit in studio
+                </Link>
+
+                <button
+                  type="button"
+                  onClick={() => setPreviewQuestion(null)}
+                  aria-label="Close preview"
+                  className="btn-ghost px-1.5 min-h-8"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="overflow-x-auto rounded border border-rule bg-paper-2 p-4 flex justify-center">
+                <div
+                  className={`exam-paper-surface bg-white p-[4mm] ${
+                    layoutConfig.fontFamily === "noto"
+                      ? "paper-font-noto"
+                      : "paper-font-abhaya"
+                  }`}
+                  style={{
+                    width:
+                      layoutConfig.columnCount === 2 ? "90mm" : "180mm",
+                    fontSize: `${layoutConfig.fontSizePt}pt`,
+                    boxShadow: "var(--shadow-sheet)",
+                  }}
+                >
+                  <QuestionRenderer
+                    question={{
+                      type: previewQuestion.type,
+                      bodyText: previewQuestion.bodyText,
+                      options: previewQuestion.options,
+                      optionColumns: previewQuestion.optionColumns,
+                      diagrams: previewQuestion.diagrams,
+                    }}
+                    questionNumber={
+                      items.findIndex(
+                        (i) => i.questionId === previewQuestion.id
+                      ) >= 0
+                        ? items.findIndex(
+                            (i) => i.questionId === previewQuestion.id
+                          ) + 1
+                        : 1
+                    }
+                    autoOptionColumns={layoutConfig.autoOptionColumns === true}
+                    isNarrowColumn={layoutConfig.columnCount === 2}
+                  />
+                </div>
+              </div>
+
+              <div className="well p-3.5 space-y-1.5 text-sm font-sinhala">
+                <div>
+                  <span className="font-sans text-xs font-medium text-muted mr-2">
+                    Answer key:
+                  </span>
+                  <span className="font-semibold text-ink">
+                    {previewQuestion.type === "MCQ" ? (
+                      <span className="font-mono">
+                        ({previewQuestion.answerKey})
+                      </span>
+                    ) : (
+                      <MathText text={previewQuestion.answerKey} inline />
+                    )}
+                  </span>
+                </div>
+                {previewQuestion.explanation && (
+                  <div className="pt-1.5 border-t border-rule text-ink-2 text-xs">
+                    <span className="font-sans font-medium text-muted mr-1.5">
+                      Explanation:
+                    </span>
+                    <MathText text={previewQuestion.explanation} inline />
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
