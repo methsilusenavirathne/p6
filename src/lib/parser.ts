@@ -79,7 +79,7 @@ Rules:
 - TYPE must be MCQ, STRUCTURED_ESSAY, or ESSAY.
 - DIFFICULTY is optional: STANDARD, HARD, or VERY_HARD.
 - In EXP:, put each step and each $$...$$ calculation equation on its own line (do NOT cram all steps into one paragraph). Use scientific symbols (\\therefore, \\Rightarrow, \\propto, \\frac{a}{b}, \\sqrt{}).
-- For STRUCTURED_ESSAY or ESSAY, omit lines 1: to 5: and put each part (a), (b), (c) on its own line in Q:, ANS:, and EXP:.`;
+- For STRUCTURED_ESSAY or ESSAY, omit lines 1: to 5:, put each part (a), (b), (c) on its own line in Q:, ANS:, and EXP:, and mark scored steps with \\quad \\text{--- (01)} inside equations or --- (01) at the end of text steps (rendered as bold right-side marks in the Marking Scheme).`;
 
 function parseType(raw: string): QuestionType {
   const norm = raw.trim().toUpperCase().replace(/[\s-]+/g, "_");

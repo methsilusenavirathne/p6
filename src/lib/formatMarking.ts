@@ -66,18 +66,27 @@ function formatDisplayEquation(latex: string): string {
     return `$$${trimmed}$$`;
   }
 
-  const parts = splitTopLevelEquals(trimmed);
+  // Preserve trailing mark tag (e.g. \quad \text{--- (02)}) outside any aligned environment
+  const markSuffixRe =
+    /((?:\s*\\(?:quad|qquad|,|;|:|\s))*\s*(?:\\text\s*\{\s*(?:[-–—]{1,3}\s*)?\(\d{1,2}\)\s*\}|(?:[-–—]{2,3}\s*)\(\d{1,2}\)))\s*$/;
+  const markMatch = trimmed.match(markSuffixRe);
+  const bodyLatex = markMatch
+    ? trimmed.slice(0, markMatch.index).trim()
+    : trimmed;
+  const markSuffix = markMatch ? markMatch[1] : "";
+
+  const parts = splitTopLevelEquals(bodyLatex);
   // Vertically align chained '=' steps when wide enough to wrap in an 87mm column
-  if (parts.length >= 3 && trimmed.length > 30) {
+  if (parts.length >= 3 && bodyLatex.length > 30) {
     const [lhs, firstRhs, ...rest] = parts;
     const rows = [
       `${lhs} &= ${firstRhs}`,
       ...rest.map((r) => `&= ${r}`),
     ];
-    return `$$\\begin{aligned}${rows.join(" \\\\ ")}\\end{aligned}$$`;
+    return `$$\\begin{aligned}${rows.join(" \\\\ ")}\\end{aligned}${markSuffix}$$`;
   }
 
-  return `$$${trimmed}$$`;
+  return `$$${bodyLatex}${markSuffix}$$`;
 }
 
 /**
@@ -90,9 +99,19 @@ export function formatMarkingExplanation(raw: string): string {
 
   let text = raw.replace(/\r\n/g, "\n").trim();
 
-  // 1. Put sub-parts (a), (b), (c), (d), (i), (ii), (iii) on their own lines when mid-paragraph
+  // Strip accidental leading "EXP:" label if pasted directly into explanation
+  text = text.replace(/^EXP\s*:\s*/i, "");
+
+  // Separate glued sub-part labels right after a mark like "--- (01)(b)" or "$$(a) (ii)"
   text = text.replace(
-    /([^\n])\s+(\((?:[a-f]|i{1,3}|iv|v)\)\s)/g,
+    /(\(\d{1,2}\))(?=\s*\((?:[a-f]|i{1,3}|iv|v)\))/gi,
+    "$1\n"
+  );
+
+  // 1. Put sub-parts (a), (b), (c), (d), (i), (ii), (iii) on their own lines when mid-paragraph,
+  //    but keep combined headings like "(a) (i)" together on one line.
+  text = text.replace(
+    /([^\n)])\s+(\((?:[a-f]|i{1,3}|iv|v)\)\s)/g,
     "$1\n$2"
   );
 

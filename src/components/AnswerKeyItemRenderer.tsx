@@ -26,6 +26,8 @@ export interface AnswerKeySegment {
     | "BELOW_DIAGRAM"
     | "FINAL_ANSWER";
   text?: string;
+  mark?: string; // e.g. "01", "02" rendered bold on the right side of the marking step
+  isSubHeading?: boolean; // e.g. "(a) (i)", "(b)"
   diagram?: DiagramConfig;
   sideDiagrams?: DiagramConfig[];
   inlineMap?: Map<string, DiagramConfig>;
@@ -41,6 +43,55 @@ export interface AnswerKeySegment {
  * can break cleanly at the closest point to the bottom margin and continue in the
  * next column or page.
  */
+/**
+ * Extracts a trailing Sri Lankan marking-scheme mark tag such as
+ * "\quad \text{--- (01)}" inside $$...$$ or "--- (01)" at the end of a prose line,
+ * returning the cleaned text plus the mark string (e.g. "01", "02").
+ */
+export function extractStepMark(block: string): {
+  cleaned: string;
+  mark?: string;
+} {
+  const trimmed = block.trim();
+  if (!trimmed) return { cleaned: "" };
+
+  // Display math block: $$ ... \quad \text{--- (02)} $$
+  if (trimmed.startsWith("$$") && trimmed.endsWith("$$")) {
+    const inner = trimmed.slice(2, -2).trim();
+    const mathMarkRe =
+      /(?:\s*\\(?:quad|qquad|,|;|:|\s))*\s*(?:\\text\s*\{\s*(?:[-–—]{1,3}\s*)?\((\d{1,2})\)\s*\}|(?:[-–—]{2,3}\s*)\((\d{1,2})\))\s*$/;
+    const m = inner.match(mathMarkRe);
+    if (m) {
+      const markNum = m[1] || m[2];
+      const strippedInner = inner.slice(0, m.index).trim();
+      return {
+        cleaned: strippedInner ? `$$${strippedInner}$$` : "",
+        mark: markNum,
+      };
+    }
+    return { cleaned: trimmed };
+  }
+
+  // Prose line: "... පින්තූරය රැඳී පවතී. --- (01)" or "... [02]"
+  const proseMarkRe =
+    /(?:\s*[-–—]{2,3}\s*\((\d{1,2})\)|\s*\[(\d{1,2})\s*(?:marks?|ලකුණු)?\])\s*$/i;
+  const pm = trimmed.match(proseMarkRe);
+  if (pm) {
+    const markNum = pm[1] || pm[2];
+    return {
+      cleaned: trimmed.slice(0, pm.index).trim(),
+      mark: markNum,
+    };
+  }
+
+  return { cleaned: trimmed };
+}
+
+function isSubPartHeadingLine(line: string): boolean {
+  return /^\([a-f]\)(?:\s*\((?:i{1,3}|iv|v)\))?$|^(\((?:i{1,3}|iv|v)\))$/i.test(
+    line.trim()
+  );
+}
 export function splitExplanationBlocks(formatted: string): string[] {
   if (!formatted.trim()) return [];
 
@@ -165,9 +216,13 @@ export function buildAnswerKeySegments(
         : formattedAnswerKey;
     const blocks = splitExplanationBlocks(mainText);
     for (const block of blocks) {
+      const { cleaned, mark } = extractStepMark(block);
+      if (!cleaned && !mark) continue;
       pushSeg({
         kind: "TEXT_BLOCK",
-        text: block,
+        text: cleaned,
+        mark,
+        isSubHeading: !mark && isSubPartHeadingLine(cleaned),
         inlineMap,
       });
     }
@@ -310,14 +365,25 @@ export const AnswerKeySegmentView = memo(function AnswerKeySegmentView({
       />
     ) : null;
   } else if (segment.kind === "TEXT_BLOCK") {
-    content = segment.text ? (
-      <div>
+    const bodyEl = segment.text ? (
+      <div className={segment.isSubHeading ? "font-bold pt-[0.8mm]" : undefined}>
         <MathText
           text={segment.text}
           renderPlaceholder={hasInline ? renderPlaceholder : undefined}
         />
       </div>
     ) : null;
+
+    content = segment.mark ? (
+      <div className="flex items-center justify-between gap-[2mm]">
+        <div className="min-w-0 flex-1">{bodyEl}</div>
+        <span className="shrink-0 font-bold tabular-nums text-right min-w-[7.5mm]">
+          ({segment.mark})
+        </span>
+      </div>
+    ) : (
+      bodyEl
+    );
   } else if (segment.kind === "SIDE_BY_SIDE" && segment.sideDiagrams?.length) {
     const firstSide = segment.sideDiagrams[0];
     const splitTextPct = firstSide.splitRatioPercent ?? 58;
