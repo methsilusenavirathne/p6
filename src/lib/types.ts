@@ -8,6 +8,7 @@ export type DiagramPlacement =
   | "SIDE_BY_SIDE"
   | "INLINE_PLACEHOLDER"
   | "FREE_BOX";
+export type DiagramInlineStyle = "BLOCK" | "SIDE_BY_SIDE";
 export type DiagramAlignment = "left" | "center" | "right";
 export type DiagramTarget = "QUESTION" | "EXPLANATION";
 export type SpacingPreset = "compact" | "normal" | "airy";
@@ -26,6 +27,7 @@ export interface DiagramConfig {
   url: string;
   target?: DiagramTarget;
   placement: DiagramPlacement;
+  inlineStyle?: DiagramInlineStyle; // for INLINE_PLACEHOLDER: full-width block or side-by-side with that section
   placeholderKey?: string; // e.g., "IMG_1"
   alignment: DiagramAlignment;
   widthMm: number; // physical width in mm (aspect ratio locked)
@@ -159,6 +161,7 @@ export function createDefaultDiagram(
     url,
     target,
     placement: "BELOW_TEXT",
+    inlineStyle: "BLOCK",
     placeholderKey: isExplanation ? `EXP_IMG_${index}` : `IMG_${index}`,
     alignment: "center",
     widthMm: isExplanation ? 65 : isMcq ? 70 : 85,
@@ -230,6 +233,8 @@ export function normalizeDiagrams(raw: unknown): DiagramConfig[] {
         obj.placement === "FREE_BOX"
           ? obj.placement
           : "BELOW_TEXT",
+      inlineStyle:
+        obj.inlineStyle === "SIDE_BY_SIDE" ? "SIDE_BY_SIDE" : "BLOCK",
       placeholderKey:
         typeof obj.placeholderKey === "string"
           ? obj.placeholderKey

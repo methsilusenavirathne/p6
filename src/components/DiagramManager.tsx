@@ -403,33 +403,198 @@ export function DiagramManager({
 
                     {/* Inline Placeholder controls */}
                     {diag.placement === "INLINE_PLACEHOLDER" && (
-                      <div className="well p-3 flex flex-wrap items-center gap-2">
-                        <label className="font-medium text-ink">
-                          Placeholder key
-                        </label>
-                        <input
-                          type="text"
-                          value={diag.placeholderKey || `IMG_${idx + 1}`}
-                          onChange={(e) =>
-                            updateDiagram(diag.id, {
-                              placeholderKey: e.target.value.trim(),
-                            })
-                          }
-                          className="field-input w-28 font-mono text-xs min-h-8 py-1"
-                        />
-                        {onInsertPlaceholder && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onInsertPlaceholder(
-                                diag.placeholderKey || `IMG_${idx + 1}`
-                              )
+                      <div className="well p-3 space-y-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="font-medium text-ink">
+                            Section tag
+                          </label>
+                          <input
+                            type="text"
+                            value={
+                              diag.placeholderKey ||
+                              (isExplanation
+                                ? `EXP_IMG_${idx + 1}`
+                                : `IMG_${idx + 1}`)
                             }
-                            className="btn-secondary min-h-8 py-1 text-xs"
-                          >
-                            Insert [{diag.placeholderKey || `IMG_${idx + 1}`}]
-                            into body
-                          </button>
+                            onChange={(e) =>
+                              updateDiagram(diag.id, {
+                                placeholderKey: e.target.value.trim(),
+                              })
+                            }
+                            className="field-input w-28 font-mono text-xs min-h-8 py-1"
+                          />
+                          {onInsertPlaceholder && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onInsertPlaceholder(
+                                  diag.placeholderKey ||
+                                    (isExplanation
+                                      ? `EXP_IMG_${idx + 1}`
+                                      : `IMG_${idx + 1}`)
+                                )
+                              }
+                              className="btn-secondary min-h-8 py-1 text-xs"
+                            >
+                              Insert [
+                              {diag.placeholderKey ||
+                                (isExplanation
+                                  ? `EXP_IMG_${idx + 1}`
+                                  : `IMG_${idx + 1}`)}
+                              ] at cursor
+                            </button>
+                          )}
+                        </div>
+
+                        {!isExplanation && (
+                          <div className="space-y-2.5 pt-2 border-t border-rule">
+                            <div>
+                              <span className="block font-medium text-ink mb-1">
+                                How this tag displays in its section
+                              </span>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                {(
+                                  [
+                                    {
+                                      val: "BLOCK",
+                                      label: "Full-width block (between text)",
+                                    },
+                                    {
+                                      val: "SIDE_BY_SIDE",
+                                      label: "Side by side with this section",
+                                    },
+                                  ] as const
+                                ).map((st) => (
+                                  <button
+                                    key={st.val}
+                                    type="button"
+                                    onClick={() =>
+                                      updateDiagram(diag.id, {
+                                        inlineStyle: st.val,
+                                      })
+                                    }
+                                    className={`rounded border px-2 py-1.5 font-medium transition-colors duration-150 ${
+                                      (diag.inlineStyle ?? "BLOCK") === st.val
+                                        ? "border-ink bg-ink text-surface"
+                                        : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                                    }`}
+                                  >
+                                    {st.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+
+                            {diag.inlineStyle === "SIDE_BY_SIDE" && (
+                              <div className="space-y-2.5 pt-2 border-t border-rule">
+                                <p className="text-[11px] text-muted">
+                                  Separate essay parts with a blank line. Put [
+                                  {diag.placeholderKey || `IMG_${idx + 1}`}]
+                                  anywhere inside the part you want beside this
+                                  image.
+                                </p>
+                                <div className="space-y-1.5">
+                                  <div className="flex justify-between font-medium text-ink-2 tabular-nums">
+                                    <span>
+                                      Section text:{" "}
+                                      {diag.splitRatioPercent ?? 62}%
+                                    </span>
+                                    <span>
+                                      Diagram:{" "}
+                                      {100 - (diag.splitRatioPercent ?? 62)}%
+                                    </span>
+                                  </div>
+                                  <input
+                                    type="range"
+                                    min={35}
+                                    max={80}
+                                    value={diag.splitRatioPercent ?? 62}
+                                    onChange={(e) =>
+                                      updateDiagram(diag.id, {
+                                        splitRatioPercent: Number(
+                                          e.target.value
+                                        ),
+                                      })
+                                    }
+                                    className="w-full accent-[var(--color-accent)]"
+                                  />
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                  <div>
+                                    <span className="block font-medium text-ink mb-1">
+                                      Diagram side
+                                    </span>
+                                    <div className="grid grid-cols-2 gap-1">
+                                      {(
+                                        [
+                                          {
+                                            val: "right",
+                                            label: "Right of text",
+                                          },
+                                          {
+                                            val: "left",
+                                            label: "Left of text",
+                                          },
+                                        ] as const
+                                      ).map((side) => (
+                                        <button
+                                          key={side.val}
+                                          type="button"
+                                          onClick={() =>
+                                            updateDiagram(diag.id, {
+                                              sidePosition: side.val,
+                                            })
+                                          }
+                                          className={`rounded border py-1 font-medium transition-colors duration-150 ${
+                                            (diag.sidePosition ?? "right") ===
+                                            side.val
+                                              ? "border-ink bg-ink text-surface"
+                                              : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                                          }`}
+                                        >
+                                          {side.label}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+
+                                  <div>
+                                    <span className="block font-medium text-ink mb-1">
+                                      Diagram vertical align
+                                    </span>
+                                    <div className="grid grid-cols-3 gap-1">
+                                      {(
+                                        [
+                                          { val: "top", label: "Top" },
+                                          { val: "middle", label: "Middle" },
+                                          { val: "bottom", label: "Bottom" },
+                                        ] as const
+                                      ).map((a) => (
+                                        <button
+                                          key={a.val}
+                                          type="button"
+                                          onClick={() =>
+                                            updateDiagram(diag.id, {
+                                              sideVerticalAlign: a.val,
+                                            })
+                                          }
+                                          className={`rounded border py-1 font-medium transition-colors duration-150 ${
+                                            (diag.sideVerticalAlign ??
+                                              "top") === a.val
+                                              ? "border-ink bg-ink text-surface"
+                                              : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                                          }`}
+                                        >
+                                          {a.label}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </div>
                         )}
                       </div>
                     )}

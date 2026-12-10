@@ -154,9 +154,15 @@ export const QuestionRenderer = memo(function QuestionRenderer({
   const belowDiagrams = diagrams.filter((d) => d.placement === "BELOW_TEXT");
   const freeBoxDiagrams = diagrams.filter((d) => d.placement === "FREE_BOX");
   const inlineMap = new Map<string, DiagramConfig>();
+  const inlineSideMap = new Map<string, DiagramConfig>();
   for (const d of diagrams) {
     if (d.placement === "INLINE_PLACEHOLDER" && d.placeholderKey) {
-      inlineMap.set(d.placeholderKey.trim(), d);
+      const key = d.placeholderKey.trim();
+      if (d.inlineStyle === "SIDE_BY_SIDE") {
+        inlineSideMap.set(key, d);
+      } else {
+        inlineMap.set(key, d);
+      }
     }
   }
 
@@ -231,14 +237,123 @@ export const QuestionRenderer = memo(function QuestionRenderer({
             gap: "1mm",
           };
 
-  const bodyBlock = (
-    <div className="exam-question-body min-w-0">
-      <MathText
-        text={question.bodyText}
-        renderPlaceholder={inlineMap.size > 0 ? renderPlaceholder : undefined}
-      />
-    </div>
-  );
+  const renderSectionedBody = () => {
+    if (inlineSideMap.size === 0) {
+      return (
+        <div className="exam-question-body min-w-0">
+          <MathText
+            text={question.bodyText}
+            renderPlaceholder={inlineMap.size > 0 ? renderPlaceholder : undefined}
+          />
+        </div>
+      );
+    }
+
+    const sections = (question.bodyText || "").split(/\n\s*\n/);
+    return (
+      <div className="space-y-[2mm] min-w-0">
+        {sections.map((rawSection, sIdx) => {
+          const matchedSideDiagrams: DiagramConfig[] = [];
+          const cleanedText = rawSection
+            .replace(/\[((?:EXP_)?IMG_[A-Za-z0-9_-]+)\]/g, (full, key: string) => {
+              const found = inlineSideMap.get(key.trim());
+              if (found) {
+                matchedSideDiagrams.push(found);
+                return "";
+              }
+              return full;
+            })
+            .trim();
+
+          if (matchedSideDiagrams.length === 0) {
+            return (
+              <div key={`sec-${sIdx}`} className="exam-question-body min-w-0">
+                <MathText
+                  text={rawSection}
+                  renderPlaceholder={
+                    inlineMap.size > 0 ? renderPlaceholder : undefined
+                  }
+                />
+              </div>
+            );
+          }
+
+          const lead = matchedSideDiagrams[0];
+          const secTextPct = lead.splitRatioPercent ?? 62;
+          const secImgPct = Math.max(15, 100 - secTextPct);
+          const secAlignItems =
+            lead.sideVerticalAlign === "middle"
+              ? "center"
+              : lead.sideVerticalAlign === "bottom"
+                ? "flex-end"
+                : "flex-start";
+
+          return (
+            <div
+              key={`sec-${sIdx}`}
+              style={{
+                display: "flex",
+                flexDirection:
+                  lead.sidePosition === "left" ? "row-reverse" : "row",
+                alignItems: secAlignItems,
+                gap: "2.5mm",
+                width: "100%",
+              }}
+            >
+              <div
+                className="exam-question-body min-w-0"
+                style={{ width: `${secTextPct}%` }}
+              >
+                <MathText
+                  text={cleanedText}
+                  renderPlaceholder={
+                    inlineMap.size > 0 ? renderPlaceholder : undefined
+                  }
+                />
+              </div>
+              <div
+                style={{
+                  width: `${secImgPct}%`,
+                  minWidth: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems:
+                    lead.alignment === "left"
+                      ? "flex-start"
+                      : lead.alignment === "right"
+                        ? "flex-end"
+                        : "center",
+                  gap: "2mm",
+                }}
+              >
+                {matchedSideDiagrams.map((diag) => (
+                  <div
+                    key={diag.id}
+                    style={{
+                      marginTop: `${diag.marginTopMm}mm`,
+                      marginBottom: `${diag.marginBottomMm}mm`,
+                      marginLeft: `${diag.marginLeftMm}mm`,
+                      marginRight: `${diag.marginRightMm}mm`,
+                      maxWidth: "100%",
+                    }}
+                    className={
+                      showEditorGuides
+                        ? "outline outline-1 outline-dashed outline-indigo-300/80"
+                        : ""
+                    }
+                  >
+                    <DiagramImage diagram={diag} maxWidthPercent />
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const bodyBlock = renderSectionedBody();
 
   const optionsBlock =
     question.type === "MCQ" && orderedOptions.length > 0 ? (
