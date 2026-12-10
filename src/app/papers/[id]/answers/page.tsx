@@ -1,8 +1,7 @@
 import { notFound } from "next/navigation";
 import { getPrisma } from "@/lib/prisma";
 import { serializePaper } from "@/lib/serializers";
-import { PrintToolbar } from "@/components/PrintToolbar";
-import { AnswerKeyDocument } from "@/components/AnswerKeyDocument";
+import { AnswerKeyWorkspace } from "@/components/AnswerKeyWorkspace";
 
 export const dynamic = "force-dynamic";
 
@@ -32,17 +31,5 @@ export default async function PrintAnswersPage({
 
   const paper = serializePaper(row);
 
-  return (
-    <div className="min-h-screen bg-paper-3 print:bg-white">
-      <PrintToolbar
-        paperId={paper.id}
-        paperTitle={paper.title}
-        mode="answers"
-      />
-
-      <div className="py-8 px-4 print:p-0">
-        <AnswerKeyDocument paper={paper} />
-      </div>
-    </div>
-  );
+  return <AnswerKeyWorkspace paper={paper} />;
 }

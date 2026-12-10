@@ -22,6 +22,8 @@ import { MathText } from "./MathText";
 
 interface AnswerKeyDocumentProps {
   paper: PaperDTO;
+  showCoverPage?: boolean;
+  hiddenExplanationIds?: string[];
 }
 
 interface MarkingPage {
@@ -247,6 +249,57 @@ function CoverAnswerTablePage({
   );
 }
 
+function FullMarkingHeader({ paper }: { paper: PaperDTO }) {
+  const { headerConfig, paperType } = paper;
+  const headingSinhala =
+    paperType === "MCQ"
+      ? "බහුවරණ උත්තර පත්‍රය"
+      : "පිළිතුරු පත්‍රය සහ විවරණය";
+  const headingEnglish =
+    paperType === "MCQ" ? "MCQ Answer Sheet" : "Marking Scheme";
+
+  return (
+    <div className="text-black shrink-0">
+      <div className="px-[4mm] pt-[2.5mm] pb-[2mm] text-center space-y-[1mm]">
+        {(headerConfig.teacherName || headerConfig.instituteName) && (
+          <div className="flex items-baseline justify-between text-[0.84em] font-semibold border-b border-black/30 pb-[1mm]">
+            <span>{headerConfig.teacherName || headerConfig.instituteName}</span>
+            <span className="tabular-nums">
+              {headerConfig.batch ? `${headerConfig.batch} A/L` : ""}
+            </span>
+          </div>
+        )}
+
+        <div className="pt-[0.5mm]">
+          {headerConfig.instituteName && (
+            <div className="text-[1.15em] font-bold leading-tight">
+              {headerConfig.instituteName}
+            </div>
+          )}
+          <div className="text-[0.98em] font-semibold leading-tight mt-[0.5mm]">
+            {paper.title || headerConfig.subtitle}
+          </div>
+        </div>
+
+        <div className="pt-[1mm]">
+          <div className="a4-marking-pill">
+            <div className="text-[1.08em]">{headingSinhala}</div>
+            <div className="text-[0.9em] italic font-semibold">
+              {headingEnglish}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="a4-marking-bar">
+        <span>{headerConfig.paperNumber || paper.title}</span>
+        <span>MARKING SCHEME</span>
+        <span>{headerConfig.date || headerConfig.batch}</span>
+      </div>
+    </div>
+  );
+}
+
 function ExplanationTopBar({ paper }: { paper: PaperDTO }) {
   const { headerConfig } = paper;
   return (
@@ -260,6 +313,8 @@ function ExplanationTopBar({ paper }: { paper: PaperDTO }) {
 
 export const AnswerKeyDocument = memo(function AnswerKeyDocument({
   paper,
+  showCoverPage,
+  hiddenExplanationIds,
 }: AnswerKeyDocumentProps) {
   const fontClass =
     paper.layoutConfig.fontFamily === "noto"
@@ -267,6 +322,21 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
       : "paper-font-abhaya";
 
   const fontSizePt = Math.min(paper.layoutConfig.fontSizePt, 10);
+
+  const includeCover =
+    showCoverPage !== undefined
+      ? showCoverPage
+      : paper.layoutConfig.answerKeyShowCover !== undefined
+        ? paper.layoutConfig.answerKeyShowCover
+        : paper.paperType !== "ESSAY_COMBINED";
+
+  const hiddenSet = useMemo(
+    () =>
+      new Set(
+        hiddenExplanationIds ?? paper.layoutConfig.answerKeyHiddenIds ?? []
+      ),
+    [hiddenExplanationIds, paper.layoutConfig.answerKeyHiddenIds]
+  );
 
   const summaryRows: AnswerSummaryRow[] = useMemo(
     () =>
@@ -282,12 +352,12 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
     [paper.questions]
   );
 
-  // Flatten all questions into atomic, flowable segments so long explanations
-  // break cleanly at the closest paragraph/equation/diagram before the bottom margin
-  // and continue seamlessly in the next column or page.
+  // Flatten included questions into atomic, flowable segments while keeping
+  // each question's real paper number (e.g. 01., 04., 09.) when others are skipped.
   const segments: AnswerKeySegment[] = useMemo(() => {
     const out: AnswerKeySegment[] = [];
     paper.questions.forEach((pq, idx) => {
+      if (hiddenSet.has(pq.questionId)) return;
       const effectiveAnswer = resolveEffectiveAnswerKey(
         pq.question.type,
         pq.question.answerKey,
@@ -304,7 +374,7 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
       out.push(...qSegments);
     });
     return out;
-  }, [paper.questions]);
+  }, [paper.questions, hiddenSet]);
 
   const rulerRef = useRef<HTMLDivElement>(null);
   const headerMeasureRef = useRef<HTMLDivElement>(null);
@@ -352,7 +422,14 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
 
   useLayoutEffect(() => {
     measureAll();
-  }, [measureAll, segments, paper.headerConfig, fontClass, fontSizePt]);
+  }, [
+    measureAll,
+    segments,
+    paper.headerConfig,
+    fontClass,
+    fontSizePt,
+    includeCover,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -518,7 +595,11 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
           style={{ height: `${MARKING_BODY_HEIGHT_MM}mm`, width: "1px" }}
         />
         <div ref={headerMeasureRef} style={{ width: "189mm" }}>
-          <ExplanationTopBar paper={paper} />
+          {includeCover ? (
+            <ExplanationTopBar paper={paper} />
+          ) : (
+            <FullMarkingHeader paper={paper} />
+          )}
         </div>
         <div
           ref={itemsMeasureRef}
@@ -537,17 +618,19 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
         className={`a4-pages-stack ${fontClass}`}
         style={{ fontSize: `${fontSizePt}pt` }}
       >
-        {/* Page 1: Cover Page + Question Number / Answer Summary Table */}
-        <CoverAnswerTablePage
-          paper={paper}
-          rows={summaryRows}
-          fontClass={fontClass}
-          fontSizePt={fontSizePt}
-        />
+        {/* Optional Page 1: Cover Page + Question Number / Answer Summary Table */}
+        {includeCover && (
+          <CoverAnswerTablePage
+            paper={paper}
+            rows={summaryRows}
+            fontClass={fontClass}
+            fontSizePt={fontSizePt}
+          />
+        )}
 
-        {/* Page 2+: Detailed 2-Column Explanations */}
+        {/* Detailed 2-Column Explanations (Page 2+ when cover is shown, Page 1+ when skipped) */}
         {explanationPages.map((page, pageIdx) => {
-          const pageNumber = pageIdx + 2;
+          const pageNumber = includeCover ? pageIdx + 2 : pageIdx + 1;
           return (
             <section
               key={`marking-page-${pageNumber}`}
@@ -561,9 +644,12 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
               </div>
 
               <div className="a4-marking-frame">
-                {page.isFirstExplanationPage && (
-                  <ExplanationTopBar paper={paper} />
-                )}
+                {page.isFirstExplanationPage &&
+                  (includeCover ? (
+                    <ExplanationTopBar paper={paper} />
+                  ) : (
+                    <FullMarkingHeader paper={paper} />
+                  ))}
 
                 <div className="a4-marking-body">
                   {renderColumnSegments(page.left, `p${pageNumber}-l`)}
@@ -584,6 +670,34 @@ export const AnswerKeyDocument = memo(function AnswerKeyDocument({
             </section>
           );
         })}
+
+        {!includeCover && explanationPages.length === 0 && (
+          <section
+            data-pdf-page="true"
+            data-page-number={1}
+            className={`exam-paper-surface a4-marking-sheet ${fontClass}`}
+            style={{ fontSize: `${fontSizePt}pt` }}
+          >
+            <div className="a4-marking-page-num tabular-nums">1</div>
+            <div className="a4-marking-frame">
+              <FullMarkingHeader paper={paper} />
+              <div className="py-16 text-center text-sm text-slate-400">
+                No explanations selected. Choose questions above to include them
+                in this marking scheme.
+              </div>
+            </div>
+            <div className="a4-marking-footer">
+              <span>
+                {[
+                  paper.headerConfig.teacherName,
+                  paper.headerConfig.instituteName,
+                ]
+                  .filter(Boolean)
+                  .join(" | ")}
+              </span>
+            </div>
+          </section>
+        )}
       </div>
     </>
   );

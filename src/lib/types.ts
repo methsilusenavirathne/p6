@@ -72,6 +72,8 @@ export interface PaperLayoutConfig {
   verticalJustify?: boolean;
   autoOptionColumns?: boolean;
   shuffleOptions?: boolean;
+  answerKeyShowCover?: boolean;
+  answerKeyHiddenIds?: string[];
 }
 
 export interface UsageBadge {
@@ -382,6 +384,13 @@ export function normalizeLayoutConfig(raw: unknown): PaperLayoutConfig {
         : false,
     shuffleOptions:
       typeof obj.shuffleOptions === "boolean" ? obj.shuffleOptions : false,
+    answerKeyShowCover:
+      typeof obj.answerKeyShowCover === "boolean"
+        ? obj.answerKeyShowCover
+        : undefined,
+    answerKeyHiddenIds: Array.isArray(obj.answerKeyHiddenIds)
+      ? obj.answerKeyHiddenIds.filter((x): x is string => typeof x === "string")
+      : [],
   };
 }
 
