@@ -207,6 +207,11 @@ function CoverAnswerTablePage({
                           >
                             {row.type === "MCQ" ? (
                               `(${row.effectiveAnswer})`
+                            ) : row.effectiveAnswer.includes("$$") ||
+                              row.effectiveAnswer.length > 110 ? (
+                              <span className="text-black/75 italic">
+                                ලකුණු දීමේ පටිපාටිය (2 වන පිටුවේ සිට)
+                              </span>
                             ) : (
                               <span className="line-clamp-2">
                                 <MathText text={row.effectiveAnswer} inline />

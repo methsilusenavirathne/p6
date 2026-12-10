@@ -212,8 +212,21 @@ export function parseTaggedQuestions(rawText: string): ParsedQuestionDraft[] {
     }
 
     const bodyText = qLines.join("\n").trim();
-    const answerKey = ansLines.join("\n").trim();
-    const explanation = expLines.join("\n").trim();
+    const rawAns = ansLines.join("\n").trim();
+    const rawExp = expLines.join("\n").trim();
+
+    // For Essay / Structured Essay, unify marking scheme into answerKey (no separate EXP needed)
+    let answerKey = rawAns;
+    let explanation = rawExp;
+    if (type !== "MCQ") {
+      if (rawExp && !rawAns) {
+        answerKey = rawExp;
+        explanation = "";
+      } else if (rawExp && rawAns) {
+        answerKey = rawExp;
+        explanation = "";
+      }
+    }
 
     let options: McqOption[] | null = null;
     if (type === "MCQ") {

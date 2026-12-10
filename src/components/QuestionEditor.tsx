@@ -73,9 +73,17 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
   const [optionColumns, setOptionColumns] = useState<OptionColumnLayout>(
     initialQuestion?.optionColumns ?? 1
   );
-  const [answerKey, setAnswerKey] = useState(initialQuestion?.answerKey ?? "");
-  const [explanation, setExplanation] = useState(
-    initialQuestion?.explanation ?? ""
+  const initialIsMcq = (initialQuestion?.type ?? "MCQ") === "MCQ";
+  const [answerKey, setAnswerKey] = useState(() => {
+    if (!initialQuestion) return "";
+    if (initialIsMcq) return initialQuestion.answerKey ?? "";
+    const exp = initialQuestion.explanation?.trim() || "";
+    const ans = initialQuestion.answerKey?.trim() || "";
+    if (exp && ans && exp !== ans) return `${exp}\n\n${ans}`;
+    return exp || ans;
+  });
+  const [explanation, setExplanation] = useState(() =>
+    initialIsMcq ? (initialQuestion?.explanation ?? "") : ""
   );
   const [diagrams, setDiagrams] = useState<DiagramConfig[]>(
     initialQuestion?.diagrams ?? []
@@ -168,6 +176,23 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
 
   const insertIntoExplanation = (snippet: string) => {
     const el = explanationRef.current;
+    if (!isMcq) {
+      if (!el) {
+        setAnswerKey((prev) => prev + snippet);
+        return;
+      }
+      const start = el.selectionStart ?? answerKey.length;
+      const end = el.selectionEnd ?? answerKey.length;
+      const next = answerKey.slice(0, start) + snippet + answerKey.slice(end);
+      setAnswerKey(next);
+      requestAnimationFrame(() => {
+        el.focus();
+        const pos = start + snippet.length;
+        el.setSelectionRange(pos, pos);
+      });
+      return;
+    }
+
     if (!el) {
       setExplanation((prev) => prev + snippet);
       return;
@@ -255,7 +280,7 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
         options: isMcq ? options : null,
         optionColumns,
         answerKey,
-        explanation: explanation.trim() ? explanation : null,
+        explanation: isMcq && explanation.trim() ? explanation : null,
         diagrams,
       };
 
@@ -663,13 +688,15 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
             </div>
           )}
 
-          {/* Answer Key (Mandatory) */}
+          {/* Answer Key / Marking Scheme (Mandatory) */}
           <div className="pt-4 border-t border-rule">
             <label
               htmlFor="q-answer"
               className="block text-xs font-medium text-muted mb-1.5"
             >
-              Answer key (required)
+              {isMcq
+                ? "Answer key (required)"
+                : "Marking scheme / Answer key (required, supports Sinhala, $LaTeX$, and --- (01) marks)"}
             </label>
             {isMcq ? (
               <div className="grid grid-cols-5 gap-1.5">
@@ -678,10 +705,11 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
                     key={num}
                     type="button"
                     onClick={() => setAnswerKey(num)}
-                    className={`min-h-9 rounded border font-mono text-sm font-semibold transition-colors duration-150 ${answerKey.trim() === num
+                    className={`min-h-9 rounded border font-mono text-sm font-semibold transition-colors duration-150 ${
+                      answerKey.trim() === num
                         ? "border-[var(--color-success)] bg-[var(--color-success)] text-white"
                         : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
-                      }`}
+                    }`}
                   >
                     ({num})
                   </button>
@@ -690,33 +718,36 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
             ) : (
               <textarea
                 id="q-answer"
-                rows={3}
+                ref={explanationRef}
+                rows={9}
                 value={answerKey}
                 onChange={(e) => setAnswerKey(e.target.value)}
-                placeholder="Enter Sinhala marking scheme or final answers with $LaTeX$"
-                className="field-input font-sinhala py-2"
+                placeholder="(a) (i)&#10;$$l = l_0(1 + \alpha\Delta\theta) \quad \text{--- (01)}$$"
+                className="field-input font-sinhala leading-relaxed py-2"
               />
             )}
           </div>
 
-          {/* Optional Explanation */}
-          <div>
-            <label
-              htmlFor="q-exp"
-              className="block text-xs font-medium text-muted mb-1.5"
-            >
-              Detailed explanation (optional, included in Answer Key Section B)
-            </label>
-            <textarea
-              id="q-exp"
-              ref={explanationRef}
-              rows={3}
-              value={explanation}
-              onChange={(e) => setExplanation(e.target.value)}
-              placeholder="$F = ma$ සමීකරණයට අනුව, $a = \frac{10}{2} = 5\text{ m s}^{-2}$ වේ."
-              className="field-input font-sinhala py-2"
-            />
-          </div>
+          {/* Optional Explanation (MCQ only — Essay uses unified Marking Scheme above) */}
+          {isMcq && (
+            <div>
+              <label
+                htmlFor="q-exp"
+                className="block text-xs font-medium text-muted mb-1.5"
+              >
+                Detailed explanation (optional, included in Answer Key)
+              </label>
+              <textarea
+                id="q-exp"
+                ref={explanationRef}
+                rows={3}
+                value={explanation}
+                onChange={(e) => setExplanation(e.target.value)}
+                placeholder="$F = ma$ සමීකරණයට අනුව, $a = \frac{10}{2} = 5\text{ m s}^{-2}$ වේ."
+                className="field-input font-sinhala py-2"
+              />
+            </div>
+          )}
 
           {/* Answer Key / Explanation Diagrams */}
           <div className="pt-4 border-t border-rule space-y-2.5">
