@@ -13,7 +13,7 @@ interface MathTextProps {
 
 type Token =
   | { type: "text"; value: string }
-  | { type: "inline-math"; value: string }
+  | { type: "inline-math"; value: string; prefix?: string; suffix?: string }
   | { type: "display-math"; value: string }
   | { type: "placeholder"; key: string };
 
@@ -73,7 +73,7 @@ function tokenize(input: string, enablePlaceholders: boolean): Token[] {
     }
 
     if (enablePlaceholders && input[i] === "[") {
-      const match = input.slice(i).match(/^\[(IMG_[A-Za-z0-9_-]+)\]/);
+      const match = input.slice(i).match(/^\[((?:EXP_)?IMG_[A-Za-z0-9_-]+)\]/);
       if (match) {
         flushText();
         tokens.push({ type: "placeholder", key: match[1] });
@@ -110,12 +110,32 @@ function tokenize(input: string, enablePlaceholders: boolean): Token[] {
         end++;
       }
       if (found !== -1 && found > i + 1) {
+        // Glue immediately preceding opening brackets like ( or [ to the inline math
+        let prefix = "";
+        const openMatch = textBuf.match(/([([]+)$/);
+        if (openMatch) {
+          prefix = openMatch[1];
+          textBuf = textBuf.slice(0, -prefix.length);
+        }
+
         flushText();
+
+        // Glue immediately trailing closing brackets & punctuation like ), ,, ., : to the inline math
+        let nextIdx = found + 1;
+        let suffix = "";
+        const closeMatch = input.slice(nextIdx).match(/^([)\],.;:!?]+)/);
+        if (closeMatch) {
+          suffix = closeMatch[1];
+          nextIdx += suffix.length;
+        }
+
         tokens.push({
           type: "inline-math",
           value: input.slice(i + 1, found),
+          prefix: prefix || undefined,
+          suffix: suffix || undefined,
         });
-        i = found + 1;
+        i = nextIdx;
         continue;
       }
     }
@@ -171,6 +191,18 @@ export const MathText = memo(function MathText({
               className="block my-1"
               dangerouslySetInnerHTML={{ __html: html }}
             />
+          );
+        }
+        if (tok.prefix || tok.suffix) {
+          return (
+            <span key={idx} className="whitespace-nowrap">
+              {tok.prefix}
+              <span
+                className="inline-block align-baseline"
+                dangerouslySetInnerHTML={{ __html: html }}
+              />
+              {tok.suffix}
+            </span>
           );
         }
         return (
