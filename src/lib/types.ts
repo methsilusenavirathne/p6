@@ -6,6 +6,7 @@ export type DiagramPlacement =
   | "ABOVE_TEXT"
   | "BELOW_TEXT"
   | "SIDE_BY_SIDE"
+  | "WRAP_TEXT"
   | "INLINE_PLACEHOLDER"
   | "FREE_BOX";
 export type DiagramInlineStyle = "BLOCK" | "SIDE_BY_SIDE";
@@ -229,6 +230,7 @@ export function normalizeDiagrams(raw: unknown): DiagramConfig[] {
         obj.placement === "ABOVE_TEXT" ||
         obj.placement === "BELOW_TEXT" ||
         obj.placement === "SIDE_BY_SIDE" ||
+        obj.placement === "WRAP_TEXT" ||
         obj.placement === "INLINE_PLACEHOLDER" ||
         obj.placement === "FREE_BOX"
           ? obj.placement

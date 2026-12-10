@@ -237,6 +237,65 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
     });
   };
 
+  const placeWrapTagAtCursor = (key: string) => {
+    const tag = `[${key}]`;
+    const el = bodyRef.current;
+    // Remove any existing occurrence first so the tag moves cleanly instead of duplicating
+    const withoutOld = bodyText.replace(
+      new RegExp(`\\[${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]\\s*`, "g"),
+      ""
+    );
+    if (!el) {
+      setBodyText(`${tag}${withoutOld}`);
+      return;
+    }
+    const rawStart = el.selectionStart ?? 0;
+    const clampedStart = Math.min(rawStart, withoutOld.length);
+    const next =
+      withoutOld.slice(0, clampedStart) + tag + withoutOld.slice(clampedStart);
+    setBodyText(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      const pos = clampedStart + tag.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
+
+  const movePlaceholderInBody = (key: string, direction: "up" | "down") => {
+    const tag = `[${key}]`;
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const tagRe = new RegExp(`\\[${escaped}\\]`, "g");
+    const lines = bodyText.split("\n");
+    if (lines.length === 0) return;
+
+    let currentIdx = lines.findIndex((line) => line.includes(tag));
+    if (currentIdx === -1) {
+      // First click: anchor at line 0 (if up) or line 1 (if down)
+      const targetIdx = direction === "down" && lines.length > 1 ? 1 : 0;
+      lines[targetIdx] = `${tag}${lines[targetIdx]}`;
+      setBodyText(lines.join("\n"));
+      return;
+    }
+
+    // Remove existing tag from current line
+    lines[currentIdx] = lines[currentIdx].replace(tagRe, "");
+
+    // Skip empty blank lines when moving up or down
+    let targetIdx = currentIdx;
+    const step = direction === "up" ? -1 : 1;
+    let probe = currentIdx + step;
+    while (probe >= 0 && probe < lines.length) {
+      if (lines[probe].trim().length > 0) {
+        targetIdx = probe;
+        break;
+      }
+      probe += step;
+    }
+
+    lines[targetIdx] = `${tag}${lines[targetIdx]}`;
+    setBodyText(lines.join("\n"));
+  };
+
   const updateOption = (idx: number, patch: Partial<McqOption>) => {
     setOptions((prev) =>
       prev.map((opt) => (opt.index === idx ? { ...opt, ...patch } : opt))
@@ -780,7 +839,10 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
               onChange={setQuestionDiagrams}
               isMcq={isMcq}
               target="QUESTION"
-              onInsertPlaceholder={(key) => insertIntoBody(`\n[${key}]\n`)}
+              onInsertPlaceholder={(key, inline) =>
+                inline ? placeWrapTagAtCursor(key) : insertIntoBody(`\n[${key}]\n`)
+              }
+              onMovePlaceholder={movePlaceholderInBody}
             />
           </div>
         </div>

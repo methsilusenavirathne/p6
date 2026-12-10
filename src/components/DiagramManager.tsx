@@ -30,7 +30,8 @@ interface DiagramManagerProps {
   isMcq: boolean;
   target?: DiagramTarget;
   maxWidthOverrideMm?: number;
-  onInsertPlaceholder?: (key: string) => void;
+  onInsertPlaceholder?: (key: string, inline?: boolean) => void;
+  onMovePlaceholder?: (key: string, direction: "up" | "down") => void;
 }
 
 export async function uploadImageFile(
@@ -72,6 +73,11 @@ const PLACEMENT_OPTIONS: Array<{
     hint: "Fixed text and diagram column split with no wrapping",
   },
   {
+    value: "WRAP_TEXT",
+    label: "Wrap text",
+    hint: "Floats left or right so text wraps beside it and returns to full width below",
+  },
+  {
     value: "INLINE_PLACEHOLDER",
     label: "Inline tag",
     hint: "Renders inside the text wherever [IMG_1] appears",
@@ -87,6 +93,7 @@ const PLACEMENT_NAMES: Record<DiagramPlacement, string> = {
   ABOVE_TEXT: "Above text",
   BELOW_TEXT: "Below text",
   SIDE_BY_SIDE: "Side by side",
+  WRAP_TEXT: "Wrap text",
   INLINE_PLACEHOLDER: "Inline tag",
   FREE_BOX: "Free box",
 };
@@ -98,6 +105,7 @@ export function DiagramManager({
   target = "QUESTION",
   maxWidthOverrideMm,
   onInsertPlaceholder,
+  onMovePlaceholder,
 }: DiagramManagerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -376,11 +384,14 @@ export function DiagramManager({
                         className={`grid gap-1.5 ${
                           isExplanation
                             ? "grid-cols-2 sm:grid-cols-4"
-                            : "grid-cols-2 sm:grid-cols-5"
+                            : "grid-cols-2 sm:grid-cols-3"
                         }`}
                       >
                         {PLACEMENT_OPTIONS.filter(
-                          (opt) => !isExplanation || opt.value !== "FREE_BOX"
+                          (opt) =>
+                            !isExplanation ||
+                            (opt.value !== "FREE_BOX" &&
+                              opt.value !== "WRAP_TEXT")
                         ).map((opt) => (
                           <button
                             key={opt.value}
@@ -400,6 +411,142 @@ export function DiagramManager({
                         ))}
                       </div>
                     </div>
+
+                    {/* Wrap Text (Square Float) controls */}
+                    {diag.placement === "WRAP_TEXT" && (
+                      <div className="well p-3 space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <span className="block font-medium text-ink mb-1">
+                              Wrap side
+                            </span>
+                            <div className="grid grid-cols-2 gap-1">
+                              {(
+                                [
+                                  { val: "right", label: "Wrap right" },
+                                  { val: "left", label: "Wrap left" },
+                                ] as const
+                              ).map((side) => (
+                                <button
+                                  key={side.val}
+                                  type="button"
+                                  onClick={() =>
+                                    updateDiagram(diag.id, {
+                                      sidePosition: side.val,
+                                    })
+                                  }
+                                  className={`rounded border py-1.5 font-medium transition-colors duration-150 ${
+                                    (diag.sidePosition ?? "right") === side.val
+                                      ? "border-ink bg-ink text-surface"
+                                      : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                                  }`}
+                                >
+                                  {side.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div>
+                            <div className="flex justify-between font-medium text-ink mb-1 tabular-nums">
+                              <span>Gap from text</span>
+                              <span className="text-muted">
+                                {(diag.sidePosition ?? "right") === "left"
+                                  ? Math.max(diag.marginRightMm, 3)
+                                  : Math.max(diag.marginLeftMm, 3)}{" "}
+                                mm
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={2}
+                              max={12}
+                              value={
+                                (diag.sidePosition ?? "right") === "left"
+                                  ? Math.max(diag.marginRightMm, 3)
+                                  : Math.max(diag.marginLeftMm, 3)
+                              }
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                if ((diag.sidePosition ?? "right") === "left") {
+                                  updateDiagram(diag.id, { marginRightMm: val });
+                                } else {
+                                  updateDiagram(diag.id, { marginLeftMm: val });
+                                }
+                              }}
+                              className="w-full accent-[var(--color-accent)]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-rule space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-medium text-ink">
+                              Anchor position in text (
+                              <span className="font-mono">
+                                [{diag.placeholderKey || `IMG_${idx + 1}`}]
+                              </span>
+                              )
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {onMovePlaceholder && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onMovePlaceholder(
+                                        diag.placeholderKey ||
+                                          `IMG_${idx + 1}`,
+                                        "up"
+                                      )
+                                    }
+                                    className="btn-secondary min-h-7 py-1 px-2 text-xs"
+                                    title="Move wrapped image up one line/part"
+                                  >
+                                    <ArrowUp className="h-3.5 w-3.5" />
+                                    Move up
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onMovePlaceholder(
+                                        diag.placeholderKey ||
+                                          `IMG_${idx + 1}`,
+                                        "down"
+                                      )
+                                    }
+                                    className="btn-secondary min-h-7 py-1 px-2 text-xs"
+                                    title="Move wrapped image down one line/part"
+                                  >
+                                    <ArrowDown className="h-3.5 w-3.5" />
+                                    Move down
+                                  </button>
+                                </>
+                              )}
+                              {onInsertPlaceholder && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onInsertPlaceholder(
+                                      diag.placeholderKey || `IMG_${idx + 1}`,
+                                      true
+                                    )
+                                  }
+                                  className="btn-secondary min-h-7 py-1 px-2 text-xs"
+                                >
+                                  Place at cursor
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <p className="text-[11px] text-muted">
+                            Text wraps beside this image and automatically
+                            returns to full width underneath it. Use Move up /
+                            Move down to slide it to any part like (iii) or (c).
+                          </p>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Inline Placeholder controls */}
                     {diag.placement === "INLINE_PLACEHOLDER" && (

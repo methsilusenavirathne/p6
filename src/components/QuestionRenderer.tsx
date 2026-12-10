@@ -151,10 +151,13 @@ export const QuestionRenderer = memo(function QuestionRenderer({
 
   const aboveDiagrams = diagrams.filter((d) => d.placement === "ABOVE_TEXT");
   const sideDiagrams = diagrams.filter((d) => d.placement === "SIDE_BY_SIDE");
+  const wrapDiagrams = diagrams.filter((d) => d.placement === "WRAP_TEXT");
   const belowDiagrams = diagrams.filter((d) => d.placement === "BELOW_TEXT");
   const freeBoxDiagrams = diagrams.filter((d) => d.placement === "FREE_BOX");
   const inlineMap = new Map<string, DiagramConfig>();
   const inlineSideMap = new Map<string, DiagramConfig>();
+  const unplacedWrapDiagrams: DiagramConfig[] = [];
+
   for (const d of diagrams) {
     if (d.placement === "INLINE_PLACEHOLDER" && d.placeholderKey) {
       const key = d.placeholderKey.trim();
@@ -163,12 +166,51 @@ export const QuestionRenderer = memo(function QuestionRenderer({
       } else {
         inlineMap.set(key, d);
       }
+    } else if (d.placement === "WRAP_TEXT") {
+      const key = d.placeholderKey?.trim();
+      if (key && (question.bodyText || "").includes(`[${key}]`)) {
+        inlineMap.set(key, d);
+      } else {
+        unplacedWrapDiagrams.push(d);
+      }
     }
   }
+
+  const renderFloatingWrapDiagram = (diag: DiagramConfig) => {
+    const isLeft = diag.sidePosition === "left";
+    const sideGap = isLeft
+      ? Math.max(diag.marginRightMm, 3)
+      : Math.max(diag.marginLeftMm, 3);
+    return (
+      <span
+        key={diag.id}
+        style={{
+          float: isLeft ? "left" : "right",
+          clear: isLeft ? "left" : "right",
+          width: `${diag.widthMm}mm`,
+          maxWidth: "65%",
+          marginTop: `${diag.marginTopMm}mm`,
+          marginBottom: `${Math.max(diag.marginBottomMm, 1.5)}mm`,
+          marginLeft: isLeft ? `${diag.marginLeftMm}mm` : `${sideGap}mm`,
+          marginRight: isLeft ? `${sideGap}mm` : `${diag.marginRightMm}mm`,
+        }}
+        className={
+          showEditorGuides
+            ? "outline outline-1 outline-dashed outline-indigo-300/80"
+            : ""
+        }
+      >
+        <DiagramImage diagram={diag} maxWidthPercent />
+      </span>
+    );
+  };
 
   const renderPlaceholder = (key: string) => {
     const diag = inlineMap.get(key);
     if (!diag) return null;
+    if (diag.placement === "WRAP_TEXT") {
+      return renderFloatingWrapDiagram(diag);
+    }
     return (
       <span className="block w-full">
         <AlignedDiagramBlock
@@ -238,9 +280,14 @@ export const QuestionRenderer = memo(function QuestionRenderer({
           };
 
   const renderSectionedBody = () => {
+    const hasWrap = wrapDiagrams.length > 0;
     if (inlineSideMap.size === 0) {
       return (
-        <div className="exam-question-body min-w-0">
+        <div
+          className="exam-question-body min-w-0"
+          style={hasWrap ? { display: "flow-root" } : undefined}
+        >
+          {unplacedWrapDiagrams.map((diag) => renderFloatingWrapDiagram(diag))}
           <MathText
             text={question.bodyText}
             renderPlaceholder={inlineMap.size > 0 ? renderPlaceholder : undefined}
