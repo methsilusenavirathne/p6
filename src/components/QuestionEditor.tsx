@@ -261,26 +261,83 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
     });
   };
 
-  const movePlaceholderInBody = (key: string, direction: "up" | "down") => {
+  const movePlaceholderInText = (
+    currentText: string,
+    setText: (val: string) => void,
+    key: string,
+    direction: "up" | "down",
+    mode: "wrap" | "block" = "wrap"
+  ) => {
     const tag = `[${key}]`;
     const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const tagRe = new RegExp(`\\[${escaped}\\]`, "g");
-    const lines = bodyText.split("\n");
-    if (lines.length === 0) return;
 
-    let currentIdx = lines.findIndex((line) => line.includes(tag));
-    if (currentIdx === -1) {
-      // First click: anchor at line 0 (if up) or line 1 (if down)
-      const targetIdx = direction === "down" && lines.length > 1 ? 1 : 0;
-      lines[targetIdx] = `${tag}${lines[targetIdx]}`;
-      setBodyText(lines.join("\n"));
+    if (mode === "block") {
+      // Block mode: place [IMG_n] on its own line between text lines so it centers cleanly in the middle
+      const rawLines = currentText.split("\n");
+      let currentTagLine = rawLines.findIndex((l) => l.trim() === tag);
+
+      if (currentTagLine === -1) {
+        // Strip any inline occurrence first, then drop cleanly in the middle of the text
+        const cleanedLines = rawLines.map((l) => l.replace(tagRe, ""));
+        const nonEmptyCount = cleanedLines.filter((l) => l.trim().length > 0).length;
+        let seen = 0;
+        const midTarget = Math.max(1, Math.ceil(nonEmptyCount / 2));
+        let insertIdx = cleanedLines.length;
+        for (let i = 0; i < cleanedLines.length; i++) {
+          if (cleanedLines[i].trim().length > 0) {
+            seen++;
+            if (seen === midTarget) {
+              insertIdx = i + 1;
+              break;
+            }
+          }
+        }
+        cleanedLines.splice(insertIdx, 0, tag);
+        setText(cleanedLines.join("\n"));
+        return;
+      }
+
+      // Remove current standalone tag line and re-insert one line up or down
+      const withoutTag = [
+        ...rawLines.slice(0, currentTagLine),
+        ...rawLines.slice(currentTagLine + 1),
+      ];
+      let targetPos = currentTagLine;
+      if (direction === "up") {
+        let probe = currentTagLine - 1;
+        while (probe > 0 && withoutTag[probe - 1]?.trim().length === 0) {
+          probe--;
+        }
+        targetPos = Math.max(0, probe);
+      } else {
+        let probe = currentTagLine + 1;
+        while (
+          probe < withoutTag.length &&
+          withoutTag[probe]?.trim().length === 0
+        ) {
+          probe++;
+        }
+        targetPos = Math.min(withoutTag.length, probe);
+      }
+      withoutTag.splice(targetPos, 0, tag);
+      setText(withoutTag.join("\n"));
       return;
     }
 
-    // Remove existing tag from current line
+    const lines = currentText.split("\n");
+    if (lines.length === 0) return;
+
+    const currentIdx = lines.findIndex((line) => line.includes(tag));
+    if (currentIdx === -1) {
+      const targetIdx = direction === "down" && lines.length > 1 ? 1 : 0;
+      lines[targetIdx] = `${tag}${lines[targetIdx]}`;
+      setText(lines.join("\n"));
+      return;
+    }
+
     lines[currentIdx] = lines[currentIdx].replace(tagRe, "");
 
-    // Skip empty blank lines when moving up or down
     let targetIdx = currentIdx;
     const step = direction === "up" ? -1 : 1;
     let probe = currentIdx + step;
@@ -293,8 +350,23 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
     }
 
     lines[targetIdx] = `${tag}${lines[targetIdx]}`;
-    setBodyText(lines.join("\n"));
+    setText(lines.join("\n"));
   };
+
+  const movePlaceholderInBody = (
+    key: string,
+    direction: "up" | "down",
+    mode: "wrap" | "block" = "wrap"
+  ) => movePlaceholderInText(bodyText, setBodyText, key, direction, mode);
+
+  const movePlaceholderInExplanation = (
+    key: string,
+    direction: "up" | "down",
+    mode: "wrap" | "block" = "block"
+  ) =>
+    isMcq
+      ? movePlaceholderInText(explanation, setExplanation, key, direction, mode)
+      : movePlaceholderInText(answerKey, setAnswerKey, key, direction, mode);
 
   const updateOption = (idx: number, patch: Partial<McqOption>) => {
     setOptions((prev) =>
@@ -826,6 +898,7 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
               target="EXPLANATION"
               maxWidthOverrideMm={82}
               onInsertPlaceholder={(key) => insertIntoExplanation(`\n[${key}]\n`)}
+              onMovePlaceholder={movePlaceholderInExplanation}
             />
           </div>
 

@@ -31,7 +31,11 @@ interface DiagramManagerProps {
   target?: DiagramTarget;
   maxWidthOverrideMm?: number;
   onInsertPlaceholder?: (key: string, inline?: boolean) => void;
-  onMovePlaceholder?: (key: string, direction: "up" | "down") => void;
+  onMovePlaceholder?: (
+    key: string,
+    direction: "up" | "down",
+    mode?: "wrap" | "block"
+  ) => void;
 }
 
 export async function uploadImageFile(
@@ -79,8 +83,8 @@ const PLACEMENT_OPTIONS: Array<{
   },
   {
     value: "INLINE_PLACEHOLDER",
-    label: "Inline tag",
-    hint: "Renders inside the text wherever [IMG_1] appears",
+    label: "In text (middle)",
+    hint: "Places a centered or aligned image anywhere in the middle of the text",
   },
   {
     value: "FREE_BOX",
@@ -94,7 +98,7 @@ const PLACEMENT_NAMES: Record<DiagramPlacement, string> = {
   BELOW_TEXT: "Below text",
   SIDE_BY_SIDE: "Side by side",
   WRAP_TEXT: "Wrap text",
-  INLINE_PLACEHOLDER: "Inline tag",
+  INLINE_PLACEHOLDER: "In text (middle)",
   FREE_BOX: "Free box",
 };
 
@@ -570,6 +574,46 @@ export function DiagramManager({
                             }
                             className="field-input w-28 font-mono text-xs min-h-8 py-1"
                           />
+                          {onMovePlaceholder && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onMovePlaceholder(
+                                    diag.placeholderKey ||
+                                      (isExplanation
+                                        ? `EXP_IMG_${idx + 1}`
+                                        : `IMG_${idx + 1}`),
+                                    "up",
+                                    "block"
+                                  )
+                                }
+                                className="btn-secondary min-h-8 py-1 px-2 text-xs"
+                                title="Move image up one line/part in the text"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                                Move up
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onMovePlaceholder(
+                                    diag.placeholderKey ||
+                                      (isExplanation
+                                        ? `EXP_IMG_${idx + 1}`
+                                        : `IMG_${idx + 1}`),
+                                    "down",
+                                    "block"
+                                  )
+                                }
+                                className="btn-secondary min-h-8 py-1 px-2 text-xs"
+                                title="Move image down one line/part in the text"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                                Move down
+                              </button>
+                            </>
+                          )}
                           {onInsertPlaceholder && (
                             <button
                               type="button"
@@ -583,15 +627,16 @@ export function DiagramManager({
                               }
                               className="btn-secondary min-h-8 py-1 text-xs"
                             >
-                              Insert [
-                              {diag.placeholderKey ||
-                                (isExplanation
-                                  ? `EXP_IMG_${idx + 1}`
-                                  : `IMG_${idx + 1}`)}
-                              ] at cursor
+                              Place at cursor
                             </button>
                           )}
                         </div>
+                        <p className="text-[11px] text-muted">
+                          Appears centered (or Left/Right aligned) right inside
+                          the middle of your text. Use Move up / Move down or
+                          Place at cursor to position it between any two lines
+                          or parts.
+                        </p>
 
                         {!isExplanation && (
                           <div className="space-y-2.5 pt-2 border-t border-rule">

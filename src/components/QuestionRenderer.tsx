@@ -157,14 +157,18 @@ export const QuestionRenderer = memo(function QuestionRenderer({
   const inlineMap = new Map<string, DiagramConfig>();
   const inlineSideMap = new Map<string, DiagramConfig>();
   const unplacedWrapDiagrams: DiagramConfig[] = [];
+  const unplacedMiddleDiagrams: DiagramConfig[] = [];
 
   for (const d of diagrams) {
     if (d.placement === "INLINE_PLACEHOLDER" && d.placeholderKey) {
       const key = d.placeholderKey.trim();
+      const tagPresent = (question.bodyText || "").includes(`[${key}]`);
       if (d.inlineStyle === "SIDE_BY_SIDE") {
         inlineSideMap.set(key, d);
-      } else {
+      } else if (tagPresent) {
         inlineMap.set(key, d);
+      } else {
+        unplacedMiddleDiagrams.push(d);
       }
     } else if (d.placement === "WRAP_TEXT") {
       const key = d.placeholderKey?.trim();
@@ -282,6 +286,47 @@ export const QuestionRenderer = memo(function QuestionRenderer({
   const renderSectionedBody = () => {
     const hasWrap = wrapDiagrams.length > 0;
     if (inlineSideMap.size === 0) {
+      if (unplacedMiddleDiagrams.length > 0) {
+        // Auto-place unanchored "In text (middle)" diagrams cleanly at the midpoint of the question
+        const lines = (question.bodyText || "").split("\n");
+        const midIdx = Math.max(1, Math.ceil(lines.length / 2));
+        const topText = lines.slice(0, midIdx).join("\n");
+        const bottomText = lines.slice(midIdx).join("\n");
+        return (
+          <div
+            className="exam-question-body min-w-0"
+            style={hasWrap ? { display: "flow-root" } : undefined}
+          >
+            {unplacedWrapDiagrams.map((diag) =>
+              renderFloatingWrapDiagram(diag)
+            )}
+            {topText && (
+              <MathText
+                text={topText}
+                renderPlaceholder={
+                  inlineMap.size > 0 ? renderPlaceholder : undefined
+                }
+              />
+            )}
+            {unplacedMiddleDiagrams.map((diag) => (
+              <AlignedDiagramBlock
+                key={diag.id}
+                diagram={diag}
+                showEditorGuides={showEditorGuides}
+              />
+            ))}
+            {bottomText && (
+              <MathText
+                text={bottomText}
+                renderPlaceholder={
+                  inlineMap.size > 0 ? renderPlaceholder : undefined
+                }
+              />
+            )}
+          </div>
+        );
+      }
+
       return (
         <div
           className="exam-question-body min-w-0"
