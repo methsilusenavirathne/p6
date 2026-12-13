@@ -44,7 +44,10 @@ import {
   type QuestionDTO,
   type SpacingPreset,
 } from "@/lib/types";
-import { QUESTION_TYPE_SHORT } from "@/lib/topics";
+import {
+  canonicalizePhysicsTopic,
+  QUESTION_TYPE_SHORT,
+} from "@/lib/topics";
 import { PaperDocument } from "./PaperDocument";
 import { QuestionRenderer } from "./QuestionRenderer";
 import { MathText } from "./MathText";
@@ -320,6 +323,18 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
     );
   };
 
+  const unitBreakdown = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of items) {
+      const unit =
+        canonicalizePhysicsTopic(item.question.topic) || "Uncategorized";
+      counts.set(unit, (counts.get(unit) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([unit, count]) => ({ unit, count }))
+      .sort((a, b) => b.count - a.count || a.unit.localeCompare(b.unit));
+  }, [items]);
+
   const handleSave = async () => {
     setError(null);
     setSavedNotice(null);
@@ -468,6 +483,25 @@ export function PaperComposer({ initialPaper }: PaperComposerProps) {
             </button>
           </div>
         </div>
+
+        {unitBreakdown.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-rule text-xs">
+            <span className="font-medium text-muted mr-1 tabular-nums">
+              By unit ({items.length}):
+            </span>
+            {unitBreakdown.map(({ unit, count }) => (
+              <span
+                key={unit}
+                className="inline-flex items-center gap-1.5 rounded border border-rule bg-surface px-2 py-0.5 text-ink-2"
+              >
+                <span className="font-sinhala">{unit}</span>
+                <span className="rounded bg-paper-2 px-1.5 py-0.2 font-semibold text-ink tabular-nums">
+                  {count}
+                </span>
+              </span>
+            ))}
+          </div>
+        )}
 
         {error && (
           <div
