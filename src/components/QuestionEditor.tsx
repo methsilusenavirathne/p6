@@ -94,6 +94,9 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
   const [previewFontSize, setPreviewFontSize] = useState(10.5);
   const [previewWidthMm, setPreviewWidthMm] = useState<186 | 90>(186);
   const [showGuides, setShowGuides] = useState(true);
+  const [previewPane, setPreviewPane] = useState<"both" | "question" | "answer">(
+    "both"
+  );
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -580,10 +583,10 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
         </div>
       )}
 
-      {/* 50/50 Split Screen */}
+      {/* 50/50 Split Screen with Independent Scroll Panes on Desktop */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT PANEL: Editor */}
-        <div className="lg:col-span-6 panel p-5 space-y-5">
+        {/* LEFT PANEL: Independently Scrollable Editor */}
+        <div className="lg:col-span-6 panel p-5 space-y-5 lg:max-h-[calc(100vh-148px)] lg:overflow-y-auto">
           {/* Metadata Row */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -920,14 +923,43 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
           </div>
         </div>
 
-        {/* RIGHT PANEL: 1:1 Locked A4 Print Preview */}
-        <div className="lg:col-span-6 lg:sticky lg:top-[72px] space-y-4">
+        {/* RIGHT PANEL: Independently Scrollable 1:1 Previews */}
+        <div className="lg:col-span-6 lg:max-h-[calc(100vh-148px)] lg:overflow-y-auto lg:pr-1 space-y-4">
+          <div className="flex items-center justify-between gap-2 rounded border border-rule bg-paper px-3 py-1.5 text-xs">
+            <span className="font-medium text-muted">Preview pane</span>
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { id: "both", label: "Both" },
+                  { id: "question", label: "Question" },
+                  { id: "answer", label: "Answer key" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setPreviewPane(tab.id)}
+                  className={`rounded border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
+                    previewPane === tab.id
+                      ? "border-ink bg-ink text-surface"
+                      : "border-rule-2 bg-surface text-ink-2 hover:bg-paper-2"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {previewPane !== "answer" && (
           <ScaledPaperViewport
             widthMm={isMcq ? previewWidthMm : 186}
             defaultFit
             minZoom={50}
             maxZoom={150}
-            maxHeightClass="max-h-[72vh]"
+            maxHeightClass={
+              previewPane === "question" ? "max-h-[76vh]" : "max-h-[60vh]"
+            }
             headerLeft={
               <div className="font-medium text-ink">
                 1:1 A4 preview{" "}
@@ -1035,11 +1067,14 @@ export function QuestionEditor({ initialQuestion }: QuestionEditorProps) {
               )}
             </div>
           </ScaledPaperViewport>
+          )}
 
           {/* Live 1:1 Answer Key & Marking Scheme Column Preview (87 mm) */}
-          {(deferredAnswer.trim() ||
-            deferredExplanation.trim() ||
-            explanationDiagrams.length > 0) && (
+          {previewPane !== "question" &&
+            (deferredAnswer.trim() ||
+              deferredExplanation.trim() ||
+              explanationDiagrams.length > 0 ||
+              previewPane === "answer") && (
               <div className="panel p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs">
