@@ -1,12 +1,13 @@
 import { getPrisma } from "@/lib/prisma";
 import { serializeQuestion } from "@/lib/serializers";
+import { collectCleanTopics } from "@/lib/topics";
 import { QuestionPoolClient } from "@/components/QuestionPoolClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function QuestionPoolPage() {
   const prisma = await getPrisma();
-  const [rows, topicsRaw, batchesRaw] = await Promise.all([
+  const [rows, batchesRaw] = await Promise.all([
     prisma.question.findMany({
       include: {
         paperItems: {
@@ -18,22 +19,22 @@ export default async function QuestionPoolPage() {
       },
       orderBy: { createdAt: "desc" },
     }),
-    prisma.question.findMany({
-      select: { topic: true },
-      distinct: ["topic"],
-    }),
     prisma.paper.findMany({
       select: { batch: true },
-      distinct: ["batch"],
       orderBy: { batch: "desc" },
     }),
   ]);
 
+  const cleanTopics = collectCleanTopics(rows.map((r) => r.topic));
+  const uniqueBatches = Array.from(
+    new Set(batchesRaw.map((b) => b.batch).filter(Boolean))
+  );
+
   return (
     <QuestionPoolClient
       initialQuestions={rows.map(serializeQuestion)}
-      initialTopics={topicsRaw.map((t) => t.topic).filter(Boolean).sort()}
-      initialBatches={batchesRaw.map((b) => b.batch).filter(Boolean)}
+      initialTopics={cleanTopics}
+      initialBatches={uniqueBatches}
     />
   );
 }

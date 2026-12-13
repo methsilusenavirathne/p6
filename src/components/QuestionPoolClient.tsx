@@ -122,10 +122,14 @@ export function QuestionPoolClient({
       const res = await fetch(`/api/questions?${params.toString()}`, {
         signal: controller.signal,
       });
+      if (!res.ok) {
+        console.error("Failed to fetch questions:", res.status);
+        return;
+      }
       const data = await res.json();
-      setQuestions(data.questions ?? []);
-      setTopics(data.topics ?? []);
-      setBatches(data.batches ?? []);
+      if (Array.isArray(data.questions)) setQuestions(data.questions);
+      if (Array.isArray(data.topics)) setTopics(data.topics);
+      if (Array.isArray(data.batches)) setBatches(data.batches);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
       console.error("Failed to fetch questions:", err);

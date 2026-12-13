@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPrisma } from "@/lib/prisma";
 import { serializeQuestion } from "@/lib/serializers";
+import {
+  canonicalizePhysicsTopic,
+  collectCleanTopics,
+  normalizeSinhalaSearch,
+} from "@/lib/topics";
 import type { Difficulty, Prisma, QuestionType } from "@prisma/client";
 
 const VALID_TYPES = new Set(["MCQ", "STRUCTURED_ESSAY", "ESSAY"]);
@@ -28,19 +33,6 @@ export async function GET(request: NextRequest) {
       where.difficulty = difficulty as Difficulty;
     }
 
-    if (topic && topic !== "ALL") {
-      where.topic = { contains: topic };
-    }
-
-    if (search) {
-      where.OR = [
-        { bodyText: { contains: search } },
-        { topic: { contains: search } },
-        { explanation: { contains: search } },
-        { answerKey: { contains: search } },
-      ];
-    }
-
     if (usageStatus === "unused") {
       where.paperItems = { none: {} };
     } else if (usageStatus === "used") {
@@ -63,7 +55,9 @@ export async function GET(request: NextRequest) {
       };
     }
 
-    const [rows, topicsRaw, batchesRaw] = await Promise.all([
+    // Fetch without SQLite LIKE / contains on non-ASCII Sinhala strings (which can
+    // fail on Cloudflare D1 @prisma/adapter-d1) and without distinct queries.
+    const [rows, allTopicRows, allBatchRows] = await Promise.all([
       prisma.question.findMany({
         where,
         include: {
@@ -80,19 +74,46 @@ export async function GET(request: NextRequest) {
       }),
       prisma.question.findMany({
         select: { topic: true },
-        distinct: ["topic"],
       }),
       prisma.paper.findMany({
         select: { batch: true },
-        distinct: ["batch"],
         orderBy: { batch: "desc" },
       }),
     ]);
 
+    // Apply Sinhala/Unicode-safe topic & text search filtering in memory
+    let filtered = rows;
+
+    if (topic && topic !== "ALL") {
+      const targetCanon = canonicalizePhysicsTopic(topic);
+      const targetNorm = normalizeSinhalaSearch(topic);
+      filtered = filtered.filter((q) => {
+        const qCanon = canonicalizePhysicsTopic(q.topic);
+        const qNorm = normalizeSinhalaSearch(q.topic);
+        return qCanon === targetCanon || qNorm.includes(targetNorm);
+      });
+    }
+
+    if (search) {
+      const qSearch = normalizeSinhalaSearch(search);
+      filtered = filtered.filter(
+        (q) =>
+          normalizeSinhalaSearch(q.bodyText).includes(qSearch) ||
+          normalizeSinhalaSearch(q.topic).includes(qSearch) ||
+          normalizeSinhalaSearch(q.explanation || "").includes(qSearch) ||
+          normalizeSinhalaSearch(q.answerKey).includes(qSearch)
+      );
+    }
+
+    const cleanTopics = collectCleanTopics(allTopicRows.map((t) => t.topic));
+    const uniqueBatches = Array.from(
+      new Set(allBatchRows.map((b) => b.batch).filter(Boolean))
+    );
+
     return NextResponse.json({
-      questions: rows.map(serializeQuestion),
-      topics: topicsRaw.map((t) => t.topic).filter(Boolean).sort(),
-      batches: batchesRaw.map((b) => b.batch).filter(Boolean),
+      questions: filtered.map(serializeQuestion),
+      topics: cleanTopics,
+      batches: uniqueBatches,
     });
   } catch (error) {
     console.error("GET /api/questions failed:", error);
