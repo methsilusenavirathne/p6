@@ -22,6 +22,7 @@ export interface QuestionRenderData {
 interface QuestionRendererProps {
   question: QuestionRenderData;
   questionNumber?: number | string;
+  reserveNumberGutter?: boolean;
   optionOrder?: number[] | null;
   autoOptionColumns?: boolean;
   isNarrowColumn?: boolean;
@@ -139,6 +140,7 @@ function FreeBoxDiagramBlock({
 export const QuestionRenderer = memo(function QuestionRenderer({
   question,
   questionNumber,
+  reserveNumberGutter = false,
   optionOrder,
   autoOptionColumns = false,
   isNarrowColumn = false,
@@ -501,9 +503,9 @@ export const QuestionRenderer = memo(function QuestionRenderer({
   return (
     <div className={`exam-question-block text-black ${className}`}>
       <div className="flex items-start gap-[1.8mm]">
-        {formattedNum && (
+        {(formattedNum || reserveNumberGutter) && (
           <div className="shrink-0 font-semibold tabular-nums select-none min-w-[6mm]">
-            {formattedNum}
+            {formattedNum ?? ""}
           </div>
         )}
 

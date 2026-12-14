@@ -15,6 +15,7 @@ import type {
   PaperQuestionDTO,
   PaperType,
 } from "@/lib/types";
+import { buildPaperSegments, type PaperSegment } from "@/lib/paperSegments";
 import { PaperHeaderBlock } from "./PaperHeaderBlock";
 import { QuestionRenderer } from "./QuestionRenderer";
 
@@ -46,9 +47,10 @@ interface TwoColPage {
 
 type PaginatedPage = SingleColPage | TwoColPage;
 
-const BODY_HEIGHT_MM = 250; // 297 - 20 outer - 7 topbar - 6.5 footer - 7.5 pad - 6 safety
+const BODY_HEIGHT_MM = 248; // 297 - 20 outer - 7 topbar - 6.5 footer - 7.5 pad - 8 safety
 const SINGLE_COL_WIDTH_MM = 180;
 const TWO_COL_WIDTH_MM = 87.5;
+const SAME_QUESTION_GAP_MM = 1.6;
 
 function getBaseGapMm(spacing: PaperLayoutConfig["spacing"]): number {
   if (spacing === "compact") return 3.2;
@@ -56,26 +58,40 @@ function getBaseGapMm(spacing: PaperLayoutConfig["spacing"]): number {
   return 5.2;
 }
 
-function computeJustifiedGapPx(
-  itemCount: number,
+function computeExtraInterQuestionGapPx(
+  indices: number[],
+  segments: PaperSegment[],
   rawItemsPx: number,
   budgetPx: number,
   baseGapPx: number,
+  sameGapPx: number,
   mmToPx: number,
   enableJustify: boolean,
   isLastBlock: boolean
 ): number {
-  if (!enableJustify || isLastBlock || itemCount < 2 || budgetPx <= 0) {
-    return baseGapPx;
+  if (!enableJustify || isLastBlock || indices.length < 2 || budgetPx <= 0) {
+    return 0;
   }
-  const remaining = budgetPx - rawItemsPx;
-  if (remaining <= baseGapPx * (itemCount - 1)) {
-    return baseGapPx;
+  let interCount = 0;
+  let intraCount = 0;
+  for (let i = 1; i < indices.length; i++) {
+    const prev = segments[indices[i - 1]];
+    const curr = segments[indices[i]];
+    if (prev && curr && prev.questionKey === curr.questionKey) {
+      intraCount++;
+    } else {
+      interCount++;
+    }
   }
-  const ideal = remaining / (itemCount - 1);
-  // Keep vertical distribution subtle (at most +3.5mm over base gap) so tall questions never leave huge voids
-  const maxStretchPx = baseGapPx + 3.5 * mmToPx;
-  return Math.min(ideal, maxStretchPx);
+  if (interCount === 0) return 0;
+
+  const baseTotalGaps = interCount * baseGapPx + intraCount * sameGapPx;
+  const remaining = budgetPx - rawItemsPx - baseTotalGaps;
+  if (remaining <= 0) return 0;
+
+  // Keep vertical distribution subtle (at most +3.5mm over base gap between different questions)
+  const idealExtra = remaining / interCount;
+  return Math.min(idealExtra, 3.5 * mmToPx);
 }
 
 export const PaperDocument = memo(function PaperDocument({
@@ -99,6 +115,9 @@ export const PaperDocument = memo(function PaperDocument({
   const autoOptionColumns = layoutConfig.autoOptionColumns === true;
   const baseGapMm = getBaseGapMm(layoutConfig.spacing);
 
+  // Split tall essays into flowable segments while keeping MCQs atomic
+  const segments = useMemo(() => buildPaperSegments(items), [items]);
+
   const rulerRef = useRef<HTMLDivElement>(null);
   const headerMeasureRef = useRef<HTMLDivElement>(null);
   const itemsMeasureRef = useRef<HTMLDivElement>(null);
@@ -107,7 +126,7 @@ export const PaperDocument = memo(function PaperDocument({
     budgetPx: number;
     mmToPx: number;
     headerPx: number;
-    itemHeights: number[];
+    segHeights: number[];
   } | null>(null);
 
   const measureAll = useCallback(() => {
@@ -122,11 +141,11 @@ export const PaperDocument = memo(function PaperDocument({
     const mmToPx = budgetPx / BODY_HEIGHT_MM;
     const headerPx = headerEl.getBoundingClientRect().height;
 
-    const itemNodes = itemsEl.querySelectorAll<HTMLElement>("[data-q-idx]");
-    const itemHeights: number[] = [];
-    itemNodes.forEach((node) => {
-      const idx = Number(node.dataset.qIdx);
-      itemHeights[idx] = node.getBoundingClientRect().height;
+    const segNodes = itemsEl.querySelectorAll<HTMLElement>("[data-seg-idx]");
+    const segHeights: number[] = [];
+    segNodes.forEach((node) => {
+      const idx = Number(node.dataset.segIdx);
+      segHeights[idx] = node.getBoundingClientRect().height;
     });
 
     setMetrics((prev) => {
@@ -134,12 +153,12 @@ export const PaperDocument = memo(function PaperDocument({
         prev &&
         Math.abs(prev.budgetPx - budgetPx) < 0.5 &&
         Math.abs(prev.headerPx - headerPx) < 0.5 &&
-        prev.itemHeights.length === itemHeights.length &&
-        prev.itemHeights.every((h, i) => Math.abs(h - (itemHeights[i] ?? 0)) < 0.5)
+        prev.segHeights.length === segHeights.length &&
+        prev.segHeights.every((h, i) => Math.abs(h - (segHeights[i] ?? 0)) < 0.5)
       ) {
         return prev;
       }
-      return { budgetPx, mmToPx, headerPx, itemHeights };
+      return { budgetPx, mmToPx, headerPx, segHeights };
     });
   }, []);
 
@@ -147,7 +166,7 @@ export const PaperDocument = memo(function PaperDocument({
     measureAll();
   }, [
     measureAll,
-    items,
+    segments,
     headerConfig,
     layoutConfig.fontFamily,
     layoutConfig.fontSizePt,
@@ -174,8 +193,8 @@ export const PaperDocument = memo(function PaperDocument({
     const ro =
       typeof ResizeObserver !== "undefined"
         ? new ResizeObserver(() => {
-          if (active) measureAll();
-        })
+            if (active) measureAll();
+          })
         : null;
 
     if (ro) {
@@ -191,7 +210,7 @@ export const PaperDocument = memo(function PaperDocument({
   }, [measureAll]);
 
   const pages: PaginatedPage[] = useMemo(() => {
-    if (items.length === 0) {
+    if (segments.length === 0) {
       return [
         {
           kind: "single",
@@ -202,20 +221,29 @@ export const PaperDocument = memo(function PaperDocument({
       ];
     }
 
-    // Fallback before first measurement completes: single page holding all items
-    if (!metrics || metrics.itemHeights.length !== items.length) {
+    if (!metrics || metrics.segHeights.length !== segments.length) {
       return [
         {
           kind: "single",
-          indices: items.map((_, i) => i),
+          indices: segments.map((_, i) => i),
           rawItemsPx: 0,
           isFirstPage: true,
         },
       ];
     }
 
-    const { budgetPx, mmToPx, headerPx, itemHeights } = metrics;
+    const { budgetPx, mmToPx, headerPx, segHeights } = metrics;
     const baseGapPx = baseGapMm * mmToPx;
+    const sameGapPx = SAME_QUESTION_GAP_MM * mmToPx;
+
+    const getGapBefore = (colIndices: number[], nextIdx: number) => {
+      if (colIndices.length === 0) return 0;
+      const prevSeg = segments[colIndices[colIndices.length - 1]];
+      const nextSeg = segments[nextIdx];
+      return prevSeg.questionKey === nextSeg.questionKey
+        ? sameGapPx
+        : baseGapPx;
+    };
 
     if (!useTwoColumns) {
       const result: SingleColPage[] = [];
@@ -237,22 +265,22 @@ export const PaperDocument = memo(function PaperDocument({
         isFirstPage = false;
       };
 
-      for (let i = 0; i < items.length; i++) {
-        const h = itemHeights[i] ?? 0;
-        const forcedPageBreak = items[i].manualBreakBefore === "PAGE_BREAK";
+      for (let i = 0; i < segments.length; i++) {
+        const h = segHeights[i] ?? 0;
+        const forcedPageBreak = segments[i].manualBreakBefore === "PAGE_BREAK";
 
         if (forcedPageBreak && (currentIndices.length > 0 || !isFirstPage)) {
           flushPage();
         }
 
-        const gapNeeded = currentIndices.length > 0 ? baseGapPx : 0;
+        const gapNeeded = getGapBefore(currentIndices, i);
         const fits = currentUsedPx + gapNeeded + h <= budgetPx;
 
         if (!fits && currentIndices.length > 0) {
           flushPage();
         }
 
-        const appliedGap = currentIndices.length > 0 ? baseGapPx : 0;
+        const appliedGap = getGapBefore(currentIndices, i);
         currentIndices.push(i);
         currentRawPx += h;
         currentUsedPx += appliedGap + h;
@@ -298,9 +326,9 @@ export const PaperDocument = memo(function PaperDocument({
       activeCol = "left";
     };
 
-    for (let i = 0; i < items.length; i++) {
-      const h = itemHeights[i] ?? 0;
-      const brk = items[i].manualBreakBefore;
+    for (let i = 0; i < segments.length; i++) {
+      const h = segHeights[i] ?? 0;
+      const brk = segments[i].manualBreakBefore;
 
       if (brk === "PAGE_BREAK" && (left.length > 0 || right.length > 0)) {
         flushTwoColPage();
@@ -315,7 +343,7 @@ export const PaperDocument = memo(function PaperDocument({
       const colBudget = getColBudget(isFirstPage);
 
       if (activeCol === "left") {
-        const gapNeeded = left.length > 0 ? baseGapPx : 0;
+        const gapNeeded = getGapBefore(left, i);
         if (leftUsed + gapNeeded + h <= colBudget || left.length === 0) {
           left.push(i);
           leftRaw += h;
@@ -327,7 +355,7 @@ export const PaperDocument = memo(function PaperDocument({
           rightUsed += h;
         }
       } else {
-        const gapNeeded = right.length > 0 ? baseGapPx : 0;
+        const gapNeeded = getGapBefore(right, i);
         if (rightUsed + gapNeeded + h <= colBudget || right.length === 0) {
           right.push(i);
           rightRaw += h;
@@ -346,17 +374,72 @@ export const PaperDocument = memo(function PaperDocument({
     }
 
     return result;
-  }, [items, metrics, baseGapMm, useTwoColumns]);
+  }, [segments, metrics, baseGapMm, useTwoColumns]);
 
   useEffect(() => {
     onPageCountChange?.(pages.length);
   }, [pages.length, onPageCountChange]);
 
   const totalPages = pages.length;
-  const baseGapPx = metrics ? baseGapMm * metrics.mmToPx : 18;
   const mmToPx = metrics?.mmToPx ?? 3.78;
+  const baseGapPx = baseGapMm * mmToPx;
+  const sameGapPx = SAME_QUESTION_GAP_MM * mmToPx;
   const budgetPx = metrics?.budgetPx ?? 0;
   const headerPx = metrics?.headerPx ?? 0;
+
+  const renderColumn = (
+    indices: number[],
+    rawPx: number,
+    pageBudget: number,
+    isLastBlock: boolean,
+    isNarrow: boolean,
+    keyPrefix: string
+  ) => {
+    const extraInterPx = computeExtraInterQuestionGapPx(
+      indices,
+      segments,
+      rawPx,
+      pageBudget,
+      baseGapPx,
+      sameGapPx,
+      mmToPx,
+      enableVerticalJustify,
+      isLastBlock
+    );
+
+    return (
+      <div className="a4-page-items flex flex-col flex-1 min-h-0 min-w-0">
+        {indices.map((segIdx, pos) => {
+          const seg = segments[segIdx];
+          if (!seg) return null;
+          const prevSeg = pos > 0 ? segments[indices[pos - 1]] : null;
+          const marginTopPx = !prevSeg
+            ? 0
+            : prevSeg.questionKey === seg.questionKey
+              ? sameGapPx
+              : baseGapPx + extraInterPx;
+
+          return (
+            <div
+              key={`${keyPrefix}-${seg.key}`}
+              style={{
+                marginTop: marginTopPx > 0 ? `${marginTopPx}px` : undefined,
+              }}
+            >
+              <QuestionRenderer
+                question={seg.question}
+                questionNumber={seg.questionNumber}
+                reserveNumberGutter={seg.reserveNumberGutter}
+                optionOrder={seg.optionOrder}
+                autoOptionColumns={autoOptionColumns}
+                isNarrowColumn={isNarrow}
+              />
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   return (
     <>
@@ -374,8 +457,14 @@ export const PaperDocument = memo(function PaperDocument({
           fontSize: `${layoutConfig.fontSizePt}pt`,
         }}
       >
-        <div ref={rulerRef} style={{ height: `${BODY_HEIGHT_MM}mm`, width: "1px" }} />
-        <div ref={headerMeasureRef} style={{ width: `${SINGLE_COL_WIDTH_MM}mm` }}>
+        <div
+          ref={rulerRef}
+          style={{ height: `${BODY_HEIGHT_MM}mm`, width: "1px" }}
+        />
+        <div
+          ref={headerMeasureRef}
+          style={{ width: `${SINGLE_COL_WIDTH_MM}mm` }}
+        >
           <PaperHeaderBlock header={headerConfig} title={title} />
         </div>
         <div
@@ -384,18 +473,13 @@ export const PaperDocument = memo(function PaperDocument({
             width: `${useTwoColumns ? TWO_COL_WIDTH_MM : SINGLE_COL_WIDTH_MM}mm`,
           }}
         >
-          {items.map((item, idx) => (
-            <div key={`m-${item.questionId}-${idx}`} data-q-idx={idx}>
+          {segments.map((seg, idx) => (
+            <div key={`m-${seg.key}`} data-seg-idx={idx}>
               <QuestionRenderer
-                question={{
-                  type: item.question.type,
-                  bodyText: item.question.bodyText,
-                  options: item.question.options,
-                  optionColumns: item.question.optionColumns,
-                  diagrams: item.question.diagrams,
-                }}
-                questionNumber={idx + 1}
-                optionOrder={item.optionOrder}
+                question={seg.question}
+                questionNumber={seg.questionNumber}
+                reserveNumberGutter={seg.reserveNumberGutter}
+                optionOrder={seg.optionOrder}
                 autoOptionColumns={autoOptionColumns}
                 isNarrowColumn={useTwoColumns}
               />
@@ -445,117 +529,32 @@ export const PaperDocument = memo(function PaperDocument({
                       paper here.
                     </div>
                   ) : page.kind === "single" ? (
-                    <div
-                      className="a4-page-items flex flex-col flex-1 min-h-0"
-                      style={{
-                        rowGap: `${computeJustifiedGapPx(
-                          page.indices.length,
-                          page.rawItemsPx,
-                          pageBudget,
-                          baseGapPx,
-                          mmToPx,
-                          enableVerticalJustify,
-                          isLastPage
-                        )}px`,
-                      }}
-                    >
-                      {page.indices.map((itemIdx) => {
-                        const item = items[itemIdx];
-                        if (!item) return null;
-                        return (
-                          <div key={`${item.questionId}-${itemIdx}`}>
-                            <QuestionRenderer
-                              question={{
-                                type: item.question.type,
-                                bodyText: item.question.bodyText,
-                                options: item.question.options,
-                                optionColumns: item.question.optionColumns,
-                                diagrams: item.question.diagrams,
-                              }}
-                              questionNumber={itemIdx + 1}
-                              optionOrder={item.optionOrder}
-                              autoOptionColumns={autoOptionColumns}
-                              isNarrowColumn={false}
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
+                    renderColumn(
+                      page.indices,
+                      page.rawItemsPx,
+                      pageBudget,
+                      isLastPage,
+                      false,
+                      `p${pageIdx}-s`
+                    )
                   ) : (
                     <div className="a4-two-col-grid">
-                      <div
-                        className="a4-page-items flex flex-col min-w-0"
-                        style={{
-                          rowGap: `${computeJustifiedGapPx(
-                            page.left.length,
-                            page.leftRawPx,
-                            pageBudget,
-                            baseGapPx,
-                            mmToPx,
-                            enableVerticalJustify,
-                            isLastPage && page.right.length === 0
-                          )}px`,
-                        }}
-                      >
-                        {page.left.map((itemIdx) => {
-                          const item = items[itemIdx];
-                          if (!item) return null;
-                          return (
-                            <div key={`${item.questionId}-${itemIdx}`}>
-                              <QuestionRenderer
-                                question={{
-                                  type: item.question.type,
-                                  bodyText: item.question.bodyText,
-                                  options: item.question.options,
-                                  optionColumns: item.question.optionColumns,
-                                  diagrams: item.question.diagrams,
-                                }}
-                                questionNumber={itemIdx + 1}
-                                optionOrder={item.optionOrder}
-                                autoOptionColumns={autoOptionColumns}
-                                isNarrowColumn={true}
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      <div
-                        className="a4-page-items flex flex-col min-w-0"
-                        style={{
-                          rowGap: `${computeJustifiedGapPx(
-                            page.right.length,
-                            page.rightRawPx,
-                            pageBudget,
-                            baseGapPx,
-                            mmToPx,
-                            enableVerticalJustify,
-                            isLastPage
-                          )}px`,
-                        }}
-                      >
-                        {page.right.map((itemIdx) => {
-                          const item = items[itemIdx];
-                          if (!item) return null;
-                          return (
-                            <div key={`${item.questionId}-${itemIdx}`}>
-                              <QuestionRenderer
-                                question={{
-                                  type: item.question.type,
-                                  bodyText: item.question.bodyText,
-                                  options: item.question.options,
-                                  optionColumns: item.question.optionColumns,
-                                  diagrams: item.question.diagrams,
-                                }}
-                                questionNumber={itemIdx + 1}
-                                optionOrder={item.optionOrder}
-                                autoOptionColumns={autoOptionColumns}
-                                isNarrowColumn={true}
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
+                      {renderColumn(
+                        page.left,
+                        page.leftRawPx,
+                        pageBudget,
+                        isLastPage && page.right.length === 0,
+                        true,
+                        `p${pageIdx}-l`
+                      )}
+                      {renderColumn(
+                        page.right,
+                        page.rightRawPx,
+                        pageBudget,
+                        isLastPage,
+                        true,
+                        `p${pageIdx}-r`
+                      )}
                     </div>
                   )}
                 </div>
