@@ -11,11 +11,28 @@ export interface PaperSegment {
   question: QuestionRenderData;
 }
 
+function collectLineDiagrams(
+  text: string,
+  taggedByKey: Map<string, DiagramConfig>
+): DiagramConfig[] {
+  const foundList: DiagramConfig[] = [];
+  const seen = new Set<string>();
+  const matches = text.matchAll(/\[((?:EXP_)?IMG_[A-Za-z0-9_-]+)\]/g);
+  for (const m of matches) {
+    const diag = taggedByKey.get(m[1].trim());
+    if (diag && !seen.has(diag.id)) {
+      seen.add(diag.id);
+      foundList.push(diag);
+    }
+  }
+  return foundList;
+}
+
 /**
  * Splits long ESSAY / STRUCTURED_ESSAY questions into atomic, page-breakable
  * segments (paragraphs, sub-parts, wrapped-diagram sections, and trailing diagrams)
- * so tall essays never clip off the bottom of an A4 page and instead flow cleanly
- * onto the next page — while keeping MCQs completely atomic.
+ * so tall essays never clip off the bottom of an A4 page and never leave large
+ * empty gaps — while keeping MCQs completely atomic.
  */
 export function buildPaperSegments(items: PaperQuestionDTO[]): PaperSegment[] {
   const segments: PaperSegment[] = [];
@@ -77,45 +94,65 @@ export function buildPaperSegments(items: PaperQuestionDTO[]): PaperSegment[] {
       const trimmedSec = rawSection.trim();
       if (!trimmedSec) continue;
 
-      // Check if this section references a WRAP_TEXT or SIDE_BY_SIDE inline tag
-      const secMatchedDiagrams: DiagramConfig[] = [];
-      let hasFloatingOrSideTag = false;
-      const tagMatches = trimmedSec.matchAll(/\[((?:EXP_)?IMG_[A-Za-z0-9_-]+)\]/g);
-      for (const m of tagMatches) {
-        const found = taggedByKey.get(m[1].trim());
-        if (found) {
-          secMatchedDiagrams.push(found);
-          if (
-            found.placement === "WRAP_TEXT" ||
-            found.inlineStyle === "SIDE_BY_SIDE"
-          ) {
-            hasFloatingOrSideTag = true;
+      const secDiagrams = collectLineDiagrams(trimmedSec, taggedByKey);
+      const hasInlineSideTag = secDiagrams.some(
+        (d) =>
+          d.placement === "INLINE_PLACEHOLDER" &&
+          d.inlineStyle === "SIDE_BY_SIDE"
+      );
+
+      // An INLINE_PLACEHOLDER side-by-side section pairs its entire paragraph block with the diagram
+      if (hasInlineSideTag) {
+        chunks.push({ text: trimmedSec, diagrams: secDiagrams });
+        continue;
+      }
+
+      const lines = trimmedSec
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean);
+
+      // Walk lines inside the section:
+      // - Lines BEFORE a WRAP_TEXT line split individually so they fill available page space cleanly.
+      // - Starting at a WRAP_TEXT line, keep following lines in the same section with that float
+      //   until the next WRAP_TEXT line or end of section (blank line).
+      let wrapGroupLines: string[] = [];
+      let wrapGroupDiagrams: DiagramConfig[] = [];
+
+      const flushWrapGroup = () => {
+        if (wrapGroupLines.length > 0) {
+          chunks.push({
+            text: wrapGroupLines.join("\n"),
+            diagrams: wrapGroupDiagrams,
+          });
+          wrapGroupLines = [];
+          wrapGroupDiagrams = [];
+        }
+      };
+
+      for (const line of lines) {
+        const lineDiags = collectLineDiagrams(line, taggedByKey);
+        const lineStartsWrap = lineDiags.some(
+          (d) => d.placement === "WRAP_TEXT"
+        );
+
+        if (lineStartsWrap) {
+          flushWrapGroup();
+          wrapGroupLines.push(line);
+          wrapGroupDiagrams.push(...lineDiags);
+        } else if (wrapGroupLines.length > 0) {
+          wrapGroupLines.push(line);
+          for (const d of lineDiags) {
+            if (!wrapGroupDiagrams.some((existing) => existing.id === d.id)) {
+              wrapGroupDiagrams.push(d);
+            }
           }
+        } else {
+          chunks.push({ text: line, diagrams: lineDiags });
         }
       }
 
-      if (hasFloatingOrSideTag) {
-        // Keep the wrapped/side-by-side section intact so the diagram stays beside its text
-        chunks.push({
-          text: trimmedSec,
-          diagrams: secMatchedDiagrams,
-        });
-      } else {
-        // Split regular sections line-by-line so (a), (i), (ii), (iii) can break cleanly across pages
-        const lines = trimmedSec
-          .split("\n")
-          .map((l) => l.trim())
-          .filter(Boolean);
-        for (const line of lines) {
-          const lineDiagrams: DiagramConfig[] = [];
-          const lineMatches = line.matchAll(/\[((?:EXP_)?IMG_[A-Za-z0-9_-]+)\]/g);
-          for (const m of lineMatches) {
-            const found = taggedByKey.get(m[1].trim());
-            if (found) lineDiagrams.push(found);
-          }
-          chunks.push({ text: line, diagrams: lineDiagrams });
-        }
-      }
+      flushWrapGroup();
     }
 
     const qSegs: PaperSegment[] = [];
